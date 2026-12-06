@@ -149,6 +149,22 @@ this repository and do not copy its contents into files that are intended to be 
   closing a write run reads `sent | deleted object 344 | old file kept as
   <backup name> | unplug the Edge to index the file`, and a refusal is one
   sentence (`apply refused: already in sync: ...`).
+- Gate and label, decided this round: **Import List**, **Apply** and **Restore
+  backup** are disabled until a **Read from Edge** has succeeded in this session
+  - the window enforces the read-first rule the confirmation only implied. One
+  label, right end of the button row at button height, carries the state:
+  `Not connected - Read required`, `Connected`, and after a send `List sent,
+  unplug Edge` with **every** button disabled, the read button with them,
+  because re-reading the unit before its boot has indexed the sent file is
+  the replug hazard measured above. `App.set_connected` and `App.set_sent`
+  are the only writers of the three texts (`LINK_OFF`, `LINK_ON`,
+  `LINK_SENT`), and a `.loc` given on the command line still loads before
+  any read: the gate is on the button, not on the table.
+- Window size, decided this round: it opens at **three times** the size its
+  own content asks for (`3 * winfo_reqwidth`, `3 * winfo_reqheight`), measured
+  after the first render and clamped to the screen. Not a fixed pixel size:
+  the table's width is what `fit_columns` measured, so the slack has to scale
+  with it.
 - Every device mutation is gated: show the table and its counts, then apply only
   after confirmation.
 - The Edge 1050 exposes no mountable filesystem: every file operation goes through the

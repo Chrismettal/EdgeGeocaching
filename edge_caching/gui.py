@@ -20,6 +20,13 @@ Why the shape is this way (measured facts and decisions, see ``AGENTS.md``):
   and listed the unit straight after a replug crashed the Edge, so nothing here
   auto-connects, watches, or re-reads on a timer; a session is synchronous and
   the freeze it causes is accepted.
+* Import, Apply and Restore are greyed out until the unit has been read, and
+  the label at the right end of the button row says "Connected" or
+  "Not connected - Read required": the window itself enforces reading the Edge
+  first. After a send every button goes grey and the label reads "List sent,
+  unplug Edge". The window opens at three times the size its own content asks
+  for, so the measured table has room and is never squeezed into the column
+  widths.
 * A KDE MTP service holding the device is reported with an instruction. This app
   never stops it and never closes the user's file manager.
 * Before Apply replaces the device's file, that file is copied to the app's
@@ -57,6 +64,13 @@ INBOX_FOLDER = ("Garmin", "NewFiles")
 #: Slack added to a measured column width: cell padding, plus the difference
 #: between the tk default font and whatever the ttk theme draws the cells in.
 COLUMN_PAD = 14
+
+#: The one connection label, bottom right, at button height. "Connected" means
+#: this session has read the unit; the MTP session itself closes with the action
+#: that opened it (see the device hazard in ``AGENTS.md``).
+LINK_ON = "Connected"
+LINK_OFF = "Not connected - Read required"
+LINK_SENT = "List sent, unplug Edge"
 
 
 def _tmpfit(prefix: str) -> str:
@@ -337,21 +351,47 @@ class App:
         self.tree.bind("<Button-1>", self.on_click)
 
         # --- the buttons: read the unit first, then the lists -------------
+        # Import, Apply and Restore start greyed out: the window itself enforces
+        # reading the Edge first, so no list is ever planned against a device
+        # nobody looked at.
         buttons = tk.Frame(root)
         buttons.pack(side="bottom", fill="x")
-        for text, command in (
-            ("Read from Edge", self.read_device),
-            ("Import List", self.pick_list),
-            ("Apply", self.apply),
-            ("Restore backup", self.restore_backup),
+        self.gated = []
+        self.buttons = []
+        for text, command, gate in (
+            ("Read from Edge", self.read_device, False),
+            ("Import List", self.pick_list, True),
+            ("Apply", self.apply, True),
+            ("Restore backup", self.restore_backup, True),
         ):
-            tk.Button(buttons, text=text, command=command).pack(
-                side="left", padx=4, pady=4)
+            button = tk.Button(buttons, text=text, command=command)
+            button.pack(side="left", padx=4, pady=4)
+            self.buttons.append(button)
+            if gate:
+                button.configure(state="disabled")
+                self.gated.append(button)
+        self.link = tk.Label(buttons, text=LINK_OFF)
+        self.link.pack(side="right", padx=8, pady=4)
 
         self.status = tk.Label(root, text="no rows yet: read from the Edge or "
                                "import a cache list", anchor="w")
         self.status.pack(side="bottom", fill="x")
         self.render_table()
+        self.start_big(root)
+
+    def start_big(self, root) -> None:
+        """Start the window at three times the size its content asks for.
+
+        Measured after the first render: the tree's requested width is the sum
+        of the widths ``fit_columns`` just gave the columns, so tripling it leaves
+        the table roomy instead of squeezed. Clamped to the screen, because three
+        times a long table is taller than some displays.
+        """
+
+        root.update_idletasks()
+        root.geometry("{}x{}".format(
+            min(3 * root.winfo_reqwidth(), root.winfo_screenwidth()),
+            min(3 * root.winfo_reqheight(), root.winfo_screenheight())))
 
     def render_table(self):
         """Redraw the table from the rows: the box, the colours, the counts."""
@@ -393,6 +433,31 @@ class App:
         # the toggle line already carries the counts, so it needs no suffix
         self.report(line)
 
+    def set_connected(self, connected: bool) -> None:
+        """Hand over the three greyed-out buttons, or take them back.
+
+        Connected means this session has read the unit: the MTP session itself
+        closes with the action that opened it, so the label describes the state
+        the window holds, not a live connection.
+        """
+
+        self.link["text"] = LINK_ON if connected else LINK_OFF
+        for button in self.gated:
+            button.configure(state="normal" if connected else "disabled")
+
+    def set_sent(self) -> None:
+        """A file is on its way to the unit: nothing else may run now.
+
+        Every button goes grey, the read button with them - reading the unit
+        again before its boot has indexed the sent file is the replug hazard
+        measured in ``AGENTS.md``, and by decision the run ends there: the user
+        unplugs and finishes.
+        """
+
+        self.link["text"] = LINK_SENT
+        for button in self.buttons:
+            button.configure(state="disabled")
+
     def report(self, text: str) -> None:
         """Write the one status line: the last thing that happened.
 
@@ -427,6 +492,7 @@ class App:
             # terminal, and the run stops there
             self.report(f"device not read: {error}")
             return
+        self.set_connected(True)
         self.render_table()
         self.report(line)
 
@@ -462,6 +528,7 @@ class App:
         except (sync.SyncError, DeviceError, FitError) as error:
             self.report(f"apply refused: {error}")
             return
+        self.set_sent()
 
     def restore_backup(self):
         """Pick one stored file, confirm, then send it back to the unit.
@@ -495,6 +562,8 @@ class App:
             self.report(self.c.restore(path))
         except (sync.SyncError, DeviceError, FitError) as error:
             self.report(f"restore refused: {error}")
+            return
+        self.set_sent()
 
 
 def main(cache_list=None):

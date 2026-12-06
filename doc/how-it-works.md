@@ -84,6 +84,13 @@ the next action.
 
 ## Run refused rather than run
 
+* **Before the unit has been read.** **Import List**, **Apply** and **Restore
+  backup** are greyed out until **Read from Edge** has been used, so no list is
+  ever planned against a device nobody looked at; the label at the right of the
+  button row says which state the window is in. After a send every button goes
+  grey and that label reads `List sent, unplug Edge`: re-reading the unit before
+  its boot has indexed the sent file is the replug hazard measured in
+  [`device-mtp-notes.md`](device-mtp-notes.md).
 * **Already in sync.** If the file this table would write is byte-identical to
   the file the unit holds, Apply says so and opens no session on the device:
   it would still delete the unit's file and cost you an unplug for no effect.

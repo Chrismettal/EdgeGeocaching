@@ -39,9 +39,7 @@ LC_ALL = 6  # the C library's category constant
 DEVICE_STRUCT_READ = 32  # bytes of LIBMTP_mtpdevice_struct to read
 STORAGE_AT = 24  # LIBMTP_mtpdevice_struct::storage
 STORAGE_STRUCT_READ = 72  # sizeof LIBMTP_devicestorage_struct
-STORAGE_DESC_AT = 40  # LIBMTP_devicestorage_struct::StorageDescription
-STORAGE_VOL_AT = 48  # ::VolumeIdentifier
-STORAGE_NEXT_AT = 56  # ::next
+STORAGE_NEXT_AT = 56  # ::next (StorageDescription @40, ::VolumeIdentifier @48)
 
 
 class DeviceError(Exception):
@@ -99,14 +97,6 @@ class _RawDeviceStruct(C.Structure):
     ]
 
 
-def _c_string_at(address, limit=160):
-    """A C string read out of libmtp's own memory."""
-
-    if not address:
-        return ""
-    return C.string_at(address, limit).split(b"\0")[0].decode("utf-8", "replace")
-
-
 class Device:
     """One connected Edge, addressed by ids resolved in this session."""
 
@@ -155,6 +145,18 @@ class Device:
         fn.restype = restype
         fn.argtypes = [C.c_void_p] + list(argtypes)
         return fn
+
+    def _check(self, rc, what):
+        """One libmtp return code, turned into this app's own error.
+
+        :meth:`_error_text` dumps the error stack, so it must be read right
+        after the call it reports on - which is why every call in this class
+        runs through here instead of checking its own code.
+        """
+
+        if not rc:
+            return
+        raise DeviceError(f"{what} failed ({rc}): {self._error_text()}")
 
     def _walk(self, head):
         """Follow a linked list of _FileStruct from the C side."""
@@ -212,31 +214,20 @@ class Device:
         """
 
         prep = self._decl("LIBMTP_Get_Storage", C.c_int, C.c_int)
-        if prep(self.dev, 0):
-            raise DeviceError(
-                f"reading the storage list failed: {self._error_text()}")
+        self._check(prep(self.dev, 0), "reading the storage list")
         address = struct.unpack_from(
             "<Q", C.string_at(self.dev, DEVICE_STRUCT_READ), STORAGE_AT
         )[0]
         out = []
         while address:
             blob = C.string_at(address, STORAGE_STRUCT_READ)
-            out.append(
-                {
-                    "storage_id": struct.unpack_from("<I", blob, 0)[0],
-                    "description": _c_string_at(
-                        struct.unpack_from("<Q", blob, STORAGE_DESC_AT)[0]),
-                    "volume": _c_string_at(
-                        struct.unpack_from("<Q", blob, STORAGE_VOL_AT)[0]),
-                }
-            )
-            address = struct.unpack_from(
-                "<Q", blob, STORAGE_NEXT_AT)[0]
+            out.append({"storage_id": struct.unpack_from("<I", blob, 0)[0]})
+            address = struct.unpack_from("<Q", blob, STORAGE_NEXT_AT)[0]
         if not out:
             raise DeviceError("the device reported no storage at all")
         return out
 
-    def listing(self, storage_id=None):
+    def listing(self):
         """Every file and folder the device indexes, flat.
 
         Folder id 0 is what works on this unit: one call hands back the whole
@@ -246,11 +237,9 @@ class Device:
         sessions, so this is re-read rather than remembered across runs.
         """
 
-        if storage_id is None:
-            storage_id = self.storages()[0]["storage_id"]
-        return self.list_children(0, storage_id)
+        return self.list_children(0, self.storages()[0]["storage_id"])
 
-    def resolve_folder(self, *names, items=None):
+    def resolve_folder(self, *names, items):
         """Walk ``Garmin``/``Locations`` etc. by name; ids are never hardcoded.
 
         Matching is case-folded: the folder metadata's own capitalisation is
@@ -258,8 +247,6 @@ class Device:
         upper case, so a case-sensitive compare finds nothing.
         """
 
-        if items is None:
-            items = self.listing()
         current = None
         for name in names:
             folded = name.casefold()
@@ -278,11 +265,14 @@ class Device:
             current = found
         return current
 
-    def children_of(self, parent_id, items=None):
-        """The files and folders inside one folder, from a full listing."""
+    def children_of(self, parent_id, items):
+        """The files and folders inside one folder, from a full listing.
 
-        if items is None:
-            items = self.listing()
+        The listing is passed in, not re-fetched: walking the 1247-entry index
+        costs a full MTP round trip, and a session that resolves two folders and
+        then looks inside both should read the tree once.
+        """
+
         return [i for i in items if i["parent_id"] == parent_id]
 
     def describe(self):
@@ -305,18 +295,17 @@ class Device:
             "LIBMTP_Get_File_To_File", C.c_int, C.c_uint32, C.c_char_p,
             C.c_void_p, C.c_void_p,
         )
-        rc = fn(self.dev, object_id, os.fsencode(local_path), None, None)
-        if rc:
-            raise DeviceError(
-                f"getting file {object_id} failed: {self._error_text()}")
-        return local_path
+        self._check(
+            fn(self.dev, object_id, os.fsencode(local_path), None, None),
+            f"getting file {object_id}")
 
-    def send_file(self, local_path, parent_id, storage_id, remote_name,
-                  filetype=FTYPE_UNKNOWN):
+    def send_file(self, local_path, parent_id, storage_id, remote_name):
         """Upload a local file into a folder, with explicit handles.
 
         Never use libmtp's remote-path resolution: this Edge rejects the
-        metadata enumeration it is built on.
+        metadata enumeration it is built on (``mtp-sendfile`` fails with 2009
+        for that reason), so ``parent_id``, ``storage_id``, ``filename`` and
+        ``filetype`` are filled into the struct by hand.
         """
 
         fn = self._decl(
@@ -330,21 +319,17 @@ class Device:
         meta.filename = os.fsencode(remote_name)
         meta.filesize = os.path.getsize(local_path)
         meta.modificationdate = int(os.path.getmtime(local_path))
-        meta.filetype = filetype
+        meta.filetype = FTYPE_UNKNOWN
         meta.next = None
-        rc = fn(self.dev, os.fsencode(local_path), C.pointer(meta), None, None)
-        if rc:
-            raise DeviceError(
-                f"sending {remote_name} to folder {parent_id} failed: "
-                f"{self._error_text()}")
-        return True
+        self._check(
+            fn(self.dev, os.fsencode(local_path), C.pointer(meta), None, None),
+            f"sending {remote_name} to folder {parent_id}")
 
     def delete_object(self, object_id):
+        """Delete one object. The proof it went is the caller's re-list."""
+
         fn = self._decl("LIBMTP_Delete_Object", C.c_int, C.c_uint32)
-        if fn(self.dev, object_id):
-            raise DeviceError(
-                f"deleting object {object_id} failed: {self._error_text()}")
-        return True
+        self._check(fn(self.dev, object_id), f"deleting object {object_id}")
 
     def delete_file(self, folder, name):
         """Delete one named file on the device and prove it went.

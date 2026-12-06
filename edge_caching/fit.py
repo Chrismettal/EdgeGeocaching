@@ -77,10 +77,10 @@ class FitError(Exception):
     """The file is not the shape this unit was measured to write."""
 
 
-def crc16(data: bytes, init: int = 0) -> int:
+def crc16(data: bytes) -> int:
     """CRC-16, reflected, polynomial 0xA001, init 0, no final xor."""
 
-    check = init
+    check = 0
     for byte in data:
         check ^= byte
         for _ in range(8):
@@ -202,22 +202,25 @@ class SavedLocation:
     name: str
     lat: float
     lon: float
-    flag254: int
-    description: str = ""
-    icon: int | None = None
-    layout: dict[int, tuple[int, int]] | None = None
+    description: str
+    icon: int
+    layout: dict[int, tuple[int, int]]
 
     @property
     def code(self) -> str | None:
-        """The geocache code, or ``None`` when the record is foreign content."""
+        """The geocache code, or ``None`` when the record is foreign content.
+
+        Read out of Name, never compared to a coordinate: decided, for caches
+        the Name is always uniquely identifiable.
+        """
 
         return self.name if GC_CODE.match(self.name) else None
 
     @classmethod
     def parse(cls, raw: bytes,
-              layout: dict[int, tuple[int, int]] | None = None
-              ) -> "SavedLocation":
-        layout = dict(layout or RECORD_LAYOUT)
+              layout: dict[int, tuple[int, int]]) -> "SavedLocation":
+        """Read one record's fields at the offsets this file declares."""
+
         if len(raw) != RECORD_SIZE:
             raise FitError(f"record is {len(raw)} bytes, expected {RECORD_SIZE}")
         if raw[: len(RECORD_START)] != RECORD_START:
@@ -227,26 +230,24 @@ class SavedLocation:
             name=_read_string(raw, layout, 0),
             lat=to_degrees(struct.unpack_from("<i", raw, layout[1][0])[0]),
             lon=to_degrees(struct.unpack_from("<i", raw, layout[2][0])[0]),
-            flag254=_read_int(raw, layout, 254),
             description=_read_string(raw, layout, 6),
             icon=_read_int(raw, layout, 3),
             layout=layout,
         )
 
     def edit_to(self, name: str, lat: float, lon: float,
-                description: str | None = None) -> bytes:
+                description: str) -> bytes:
         """Copy this record's bytes and change only the fields understood here.
 
-        Name, latitude and longitude always change; Description (field 6) only
-        when asked for. The icon index (field 3) is never written: measured on
-        the unit, values other than the 81 the device writes for itself draw
-        symbols the map reserves for its own purposes (an elephant, an airport
-        - round 8), so the app leaves the field to the record it copies.
-        Every other byte, including the fields whose meaning is unknown,
-        travels from the device's record.
+        Name, latitude, longitude and Description (field 6) change; the icon
+        index (field 3) is never written: measured on the unit, values other than
+        the 81 the device writes for itself draw symbols the map reserves for its
+        own purposes (an elephant, an airport - round 8), so the app leaves that
+        field to the record it copies. Every other byte, including the fields
+        whose meaning is unknown, travels from the device's record.
         """
 
-        layout = self.layout or RECORD_LAYOUT
+        layout = self.layout
         encoded = name.encode("ascii")
         if len(encoded) > layout[0][1]:
             raise FitError(
@@ -256,9 +257,8 @@ class SavedLocation:
         record[offset:offset + size] = _padded(name, size, "ascii")
         struct.pack_into("<i", record, layout[1][0], to_semicircles(lat))
         struct.pack_into("<i", record, layout[2][0], to_semicircles(lon))
-        if description is not None:
-            offset, size = layout[6]
-            record[offset:offset + size] = _padded(description, size)
+        offset, size = layout[6]
+        record[offset:offset + size] = _padded(description, size)
         return bytes(record)
 
 
@@ -268,18 +268,28 @@ def _header_of(raw: bytes) -> dict:
         raise FitError("file shorter than a FIT header and trailer")
     return {
         "header_size": raw[0],
-        "protocol": raw[1],
         "profile_version": struct.unpack_from("<H", raw, 2)[0] / 1000,
         "data_size": struct.unpack_from("<I", raw, 4)[0],
-        "data_type": raw[8:12],
         "header_crc": struct.unpack_from("<H", raw, 12)[0],
     }
 
 
 def _problems(raw: bytes) -> list[str]:
+    """What is wrong with this file: header length, CRCs, trailer. Empty: fine.
+
+    These are the checks :doc:`AGENTS.md` requires before a plan is built. The
+    write path runs the CRC of the whole rendered file again, in
+    :meth:`LocationsFile.render`, so a file only ever reaches the device if both
+    ends agree.
+    """
+
     header = _header_of(raw)
     end = HEADER_SIZE + header["data_size"]
     problems = []
+    if header["header_size"] != HEADER_SIZE:
+        problems.append(
+            f"header declares {header['header_size']} bytes, this app reads the "
+            f"{HEADER_SIZE} bytes measured on this unit")
     if len(raw) != end + 2:
         problems.append(
             f"file is {len(raw)} bytes, header says data block ends at {end} "
@@ -291,8 +301,6 @@ def _problems(raw: bytes) -> list[str]:
         raw[end:end + 2], "little"
     ):
         problems.append("file trailer does not match the data block")
-    elif crc16(raw) != 0:
-        problems.append("whole-file CRC self-check failed")
     return problems
 
 
@@ -348,21 +356,20 @@ class LocationsFile:
         except OSError as error:
             raise FitError(f"cannot read {path}: {error}") from error
 
-    def with_records(self, records: list[SavedLocation]) -> "LocationsFile":
-        """A copy of this file carrying a different record list.
+    def render_with(self, records: list[SavedLocation]) -> bytes:
+        """The bytes of this file, carrying ``records`` instead of its own.
 
-        The header, identity messages, prefix and suffix stay byte-identical;
-        only the record block changes, and :meth:`render` fixes the CRCs.
+        Nothing else moves: the header, the identity messages, the prefix and
+        the suffix stay byte-identical, because the file must carry this unit's
+        own identity, and both CRCs are recomputed for the new block. The self
+        check at the end is the rule the whole app works by - the CRC of a
+        correct file, its two CRCs included, is 0 - so bytes that would not read
+        back clean never reach the device.
         """
 
-        clone = LocationsFile(self.raw, self.path)
-        clone.records = list(records)
-        return clone
-
-    def render(self) -> bytes:
-        """Rebuild the file with the current record list and correct CRCs."""
-
-        block = self.prefix + b"".join(item.raw for item in self.records) + self.suffix
+        block = (self.prefix
+                 + b"".join(record.raw for record in records)
+                 + self.suffix)
         out = bytearray(self.raw[:HEADER_SIZE])
         struct.pack_into("<I", out, 4, len(block))
         struct.pack_into("<H", out, 12, crc16(bytes(out[:12])))
@@ -372,13 +379,12 @@ class LocationsFile:
             raise FitError("internal error: written file fails the CRC self-check")
         return bytes(out)
 
-    def save(self, path: str | None = None) -> str:
-        target = path or self.path
-        if not target:
-            raise FitError("no path to write")
-        with open(target, "wb") as handle:
-            handle.write(self.render())
-        return target
+    def save(self, path: str) -> str:
+        """Write this file's own records back to ``path``."""
+
+        with open(path, "wb") as handle:
+            handle.write(self.render_with(self.records))
+        return path
 
     def describe(self) -> str:
         """Counts, plus the data block this object would write now."""

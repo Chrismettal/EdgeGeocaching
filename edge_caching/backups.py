@@ -55,7 +55,7 @@ def keep(source, records: int) -> Path:
         suffix += 1
         target = store / f"{stamp}-before-{records}caches-{suffix}.fit"
     target.write_bytes(Path(source).read_bytes())
-    _prune(store)
+    _prune()
     return target
 
 
@@ -67,12 +67,8 @@ def listing() -> list:
                    if STORED.match(path.name)), reverse=True)
 
 
-def _prune(store: Path) -> list:
-    """Drop the oldest entries beyond :data:`BACKUPS`. Returns the names gone."""
+def _prune():
+    """Drop the oldest entries beyond :data:`BACKUPS`."""
 
-    entries = listing()
-    removed = []
-    for path in entries[BACKUPS:]:
+    for path in listing()[BACKUPS:]:
         path.unlink()
-        removed.append(path.name)
-    return removed

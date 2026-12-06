@@ -72,16 +72,26 @@ RESTORE_ROUTE = (
     "afterwards. The table in this window is not involved.")
 
 
+def _tmpfit(prefix: str) -> str:
+    """A named temporary ``.fit`` file, opened by name only.
+
+    Kept, not deleted: the file this app writes is the artifact a run leaves
+    behind, read by hand to see what was sent.
+    """
+
+    handle, path = tempfile.mkstemp(suffix=".fit", prefix=prefix)
+    os.close(handle)
+    return path
+
+
 class Controller:
     """Session state, no tkinter: the table, what Apply does, nothing else."""
 
     def __init__(self):
         self.table = sync.Table()
         self.device_name = None
-        self.device_path = None  # where this session's device dump landed
         self.inbox = []          # what the inbox holds, as last listed
         self.pending = None      # (LocationsFile, local path) awaiting Apply
-        self.backup = None       # stored copy of the device file, once taken
 
     # --- the table --------------------------------------------------------
 
@@ -113,11 +123,6 @@ class Controller:
     def prompt(self) -> str:
         return self.table.prompt()
 
-    def removed(self) -> list:
-        """What this run deletes, named, for the confirmation prompt."""
-
-        return [f"{row.key} {row.label}" for row in self.table.removed()]
-
     # --- device ------------------------------------------------------------
 
     def read_device(self):
@@ -138,12 +143,10 @@ class Controller:
                 raise DeviceError(
                     "no Locations.fit inside GARMIN/Locations; refusing to guess "
                     "where the saved locations are")
-            handle, path = tempfile.mkstemp(suffix=".fit", prefix="Locations-")
-            os.close(handle)
+            path = _tmpfit("Locations-")
             device.get_file(wanted[0]["item_id"], path)
         finally:
             device.close()
-        self.device_path = path
         summary = self.set_device(LocationsFile.read(path))
         inbox_note = (
             "inbox " + "/".join(INBOX_FOLDER) + " is empty"
@@ -190,8 +193,7 @@ class Controller:
             raise sync.SyncError(
                 "already in sync: the file this table would write is the file "
                 "the unit holds, so no session opens on the device")
-        handle, path = tempfile.mkstemp(suffix=".fit", prefix="Locations-out-")
-        os.close(handle)
+        path = _tmpfit("Locations-out-")
         result.save(path)
         self.pending = (result, path)
         return path, result.describe()
@@ -200,52 +202,74 @@ class Controller:
     def device_file(self) -> LocationsFile | None:
         return self.table.device_file
 
-    # --- apply ------------------------------------------------------------
+    # --- write ------------------------------------------------------------
+
+    def _delete_then_push(self, local_path: str) -> list:
+        """The one route that writes: delete the unit's file, then send this.
+
+        Measured on the unit (``AGENTS.md``): the inbox file **merges**, so a
+        rewrite cannot drop a record, and the object in ``GARMIN/Locations``
+        deletes cleanly - :meth:`Device.delete_file` re-lists the folder and
+        refuses to push while the name is still there, because a silent failure
+        would merge the new file into the records that were meant to die. The
+        inbox is resolved after the delete, because ids shift when objects go
+        away, and its contents are read again after the send so the pane reports
+        what is really on the unit now. Both steps run in one session, closed
+        here: no session outlives the action that opened it.
+        """
+
+        device = Device.connect()
+        try:
+            locations = device.resolve_folder(*DEVICE_FOLDER,
+                                              items=device.listing())
+            removed = device.delete_file(locations, DEVICE_FILE)
+            inbox = device.resolve_folder(*INBOX_FOLDER,
+                                          items=device.listing())
+            device.send_file(local_path, inbox["item_id"],
+                             inbox["storage_id"], DEVICE_FILE)
+            self.inbox = device.children_of(inbox["item_id"],
+                                            device.listing())
+        finally:
+            device.close()
+        return removed
+
+    @staticmethod
+    def _sent_note(removed: list, backup) -> str:
+        """The end of a write run: what was deleted, where the old file is.
+
+        By decision the run ends here: the file was rendered, re-parsed and
+        CRC-checked before it was sent, and the delete was verified in the same
+        session, so nothing re-reads the unit to confirm the boot took it.
+        """
+
+        return (
+            f"{'/'.join(INBOX_FOLDER)}/{DEVICE_FILE} sent; "
+            + (f"deleted object(s) {', '.join(map(str, removed))}"
+               if removed else "nothing to delete on the unit")
+            + ". "
+            + (f"the file the unit held is kept as {backup.name}"
+               if backup else
+               "no backup was taken: this session read no device file")
+            + ". Boot the Edge to index the file: unplug it and plug it back in.")
 
     def apply(self):
-        """Delete the device's saved-locations file, then send the new one.
+        """Send the file this table describes: delete the unit's, then push.
 
-        The route measured on the unit (``AGENTS.md``): the inbox file **merges**,
-        so a rewrite cannot drop a record, and the object in
-        ``GARMIN/Locations`` deletes cleanly - the folder then holds nothing,
-        which :meth:`Device.delete_file` verifies before anything is pushed,
-        because had it quietly failed the push would have merged into the records
-        that were meant to go away. Both steps run in one session.
-
-        The file the unit held before this run is copied to the backup store
-        first, and nothing here re-reads the unit afterwards.
+        Always deletes first, even when the table removes nothing: the inbox
+        merges, so without the delete a stale record would survive (measured
+        on the unit, see ``AGENTS.md``). The file the unit held is copied to
+        the backup store before anything is touched.
         """
 
         if self.pending is None:
             raise sync.SyncError("nothing prepared: change the table and prepare "
                                  "first")
         path = self.pending[1]
-        self.backup = self.backup_device_file()
-        device = Device.connect()
-        try:
-            locations = device.resolve_folder(*DEVICE_FOLDER,
-                                              items=device.listing())
-            removed = device.delete_file(locations, DEVICE_FILE)
-            # ids shift when objects go away, so the inbox is resolved again
-            inbox = device.resolve_folder(*INBOX_FOLDER, items=device.listing())
-            device.send_file(path, inbox["item_id"], inbox["storage_id"],
-                             DEVICE_FILE)
-            # the listing above predates the send: re-read it, so the pane
-            # reports the object that is really on the unit now
-            self.inbox = device.children_of(inbox["item_id"], device.listing())
-        finally:
-            device.close()
-        removed_note = ("deleted object(s) " + ", ".join(map(str, removed))
-                        if removed else "nothing to delete on the unit")
-        kept_note = (
-            f"the file that was on the unit is kept as {self.backup.name}"
-            if self.backup else
-            "no backup was taken: this session read no device file")
-        return (
-            f"{removed_note}; sent {os.path.getsize(path)} bytes as "
-            f"{'/'.join(INBOX_FOLDER)}/{DEVICE_FILE}. {kept_note}. The device "
-            "indexes files only at boot: unplug the Edge and plug it back in - "
-            "that is where this run ends.")
+        backup = self.backup_device_file()
+        removed = self._delete_then_push(path)
+        self.pending = None
+        return (f"the table's file ({os.path.getsize(path)} bytes): "
+                + self._sent_note(removed, backup))
 
     def backup_device_file(self):
         """Copy the file this session read from the unit into the backup store.
@@ -256,9 +280,10 @@ class Controller:
         :mod:`edge_caching.backups`).
         """
 
-        if self.device_path is None or self.device_file is None:
+        if self.device_file is None:
             return None
-        return backups.keep(self.device_path, len(self.device_file.records))
+        return backups.keep(self.device_file.path,
+                            len(self.device_file.records))
 
     def read_backup(self, path: str) -> LocationsFile:
         """Parse a stored file before it is offered to the device."""
@@ -282,31 +307,11 @@ class Controller:
         """
 
         file = self.read_backup(path)
-        self.backup = self.backup_device_file()
-        device = Device.connect()
-        try:
-            locations = device.resolve_folder(*DEVICE_FOLDER,
-                                              items=device.listing())
-            removed = device.delete_file(locations, DEVICE_FILE)
-            inbox = device.resolve_folder(*INBOX_FOLDER,
-                                          items=device.listing())
-            device.send_file(path, inbox["item_id"], inbox["storage_id"],
-                             DEVICE_FILE)
-            self.inbox = device.children_of(inbox["item_id"],
-                                            device.listing())
-        finally:
-            device.close()
+        backup = self.backup_device_file()
+        removed = self._delete_then_push(path)
         self.pending = None
-        kept_note = (
-            f"the state before this restore is kept as {self.backup.name}"
-            if self.backup else
-            "no backup of the state on the unit: this session read no device file")
-        return (
-            f"{len(file.records)} saved locations sent as "
-            f"{'/'.join(INBOX_FOLDER)}/{DEVICE_FILE} (deleted object(s) "
-            f"{', '.join(map(str, removed)) or 'none'}). {kept_note}. "
-            "Unplug the Edge and plug it back in: that is when the device "
-            "takes the file.")
+        return (f"{len(file.records)} saved locations: "
+                + self._sent_note(removed, backup))
 
 
 class App:
@@ -350,16 +355,14 @@ class App:
 
         buttons = tk.Frame(root)
         buttons.pack(side="bottom", fill="x")
-        self.button = {}
         for text, command in (
             ("Cache list", self.pick_list),
             ("Read device", self.read_device),
             ("Apply", self.apply),
             ("Restore backup", self.restore_backup),
         ):
-            widget = tk.Button(buttons, text=text, command=command)
-            widget.pack(side="left", padx=4, pady=4)
-            self.button[text] = widget
+            tk.Button(buttons, text=text, command=command).pack(
+                side="left", padx=4, pady=4)
 
         self.status = tk.Label(root, text="no rows yet: read the device or "
                                "load a cache list", anchor="w")
@@ -421,14 +424,16 @@ class App:
             return
         try:
             self.show(self.c.load_cache_list(path), status="cache list loaded")
-        except LocError as error:
+        except (LocError, OSError) as error:
             self.show(str(error), status="cache list not read")
         self.render_table()
 
     def read_device(self):
         try:
             summary = self.c.read_device()
-        except DeviceError as error:
+        except (sync.SyncError, FitError, DeviceError) as error:
+            # the download and its parse are one action: a file that does not
+            # add up is reported in the box, not raised into the terminal
             self.show(str(error), status="device not read")
             return
         self.show(f"device: {self.c.device_name}\n{summary}",

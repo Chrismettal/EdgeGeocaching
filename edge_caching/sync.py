@@ -192,12 +192,6 @@ class Table:
             text += (f" ({withheld} loaded row(s) unchecked, so not written)")
         return text
 
-    def removed(self) -> list:
-        """Device rows whose box is unchecked: the entries this run deletes."""
-
-        return [row for row in self.rows
-                if not row.include and row.device is not None]
-
     def describe(self) -> str:
         """A short report for the debug box: counts, then the rows that are
         not simply staying."""
@@ -254,14 +248,13 @@ class Table:
             records.append(SavedLocation.parse(
                 base.edit_to(row.code, row.lat, row.lon,
                              description=row.description), device.layout))
-        result = device.with_records(records)
-        payload = result.render()  # raises if the CRC self-check fails
-        check = LocationsFile(payload, device.path)
-        if check.problems:
-            raise SyncError("refusing to write: " + "; ".join(check.problems))
-        if len(check.records) != len(records):
+        payload = device.render_with(records)
+        result = LocationsFile(payload, device.path)
+        if result.problems:
+            raise SyncError("refusing to write: " + "; ".join(result.problems))
+        if len(result.records) != len(records):
             raise SyncError(
-                f"the rewritten file reads back with {len(check.records)} saved "
+                f"the rewritten file reads back with {len(result.records)} saved "
                 f"locations, not {len(records)}")
         return result
 

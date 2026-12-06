@@ -1,0 +1,435 @@
+# AGENTS.md
+
+Read this file before doing anything else in this repository. It applies to every agent
+working here, including subagents.
+
+## What this repository is
+
+The implementation of **Edge Caching**: a Python GUI app that takes pocket query files
+downloaded from geocaching.com and reconciles them against the saved locations stored on a
+Garmin Edge 1050, connected directly over USB (MTP). No Garmin Express, no local state file
+or database - the desired state is the pocket query, the current state is what is on the device.
+
+## The reference directory (authoritative)
+
+The path is machine-specific, so it is not written in this file. Resolve it from the environment:
+
+    EDGE_CACHING_REFERENCE      # set in the shell, or in .env.local (gitignored, see .env.example)
+
+Copy `.env.example` to `.env.local` and set that variable to the absolute path of the reference
+directory on this machine. Everything below means "inside `$EDGE_CACHING_REFERENCE`".
+
+That directory is outside the repository. It holds the spec, the research behind it, the
+decision record, sample input files, and everything that is personal about the environment
+(host names, paths, accounts, device details). That material stays there. Do not move it into
+this repository and do not copy its contents into files that are intended to be published.
+
+### How to use it
+
+1. Start with `README.md` and `spec.md`. `spec.md` is the committed design and the path
+   forward. It is the source of truth for what to build.
+2. `notes/qa-round-N.md` is the decision record. Read the highest-numbered round first, then
+   the earlier ones, to understand why the current path was chosen before proposing changes to
+   it.
+3. `background/` and `background/research/` are research and options that were **not**
+   chosen. Use them for context and for the later stages (Connect IQ app, live geocaching,
+   API keys). Never implement from `background/` as if it were the spec.
+4. `Example Query/` holds real pocket query samples. Tests read them from there, in place.
+   Use them to understand the input format; treat them as test fixtures only, and do not
+   publish their contents from this repository without an explicit decision to do so - the
+   GPX carries third-party descriptions, hints and log entries. The reference directory
+   may sit on a network mount: sanity-check a fixture before parsing it and skip cleanly
+   when it is missing or short.
+
+5. `scripts/` holds draft helper scripts written in the reference workspace. Real code lives
+   in this repository; do not treat the drafts as final.
+6. When something new is decided: if it concerns this repository and its code, record it
+   here in `AGENTS.md`. If it is agent-only overarching context, or anything personal about
+   the environment, record it in the reference directory instead.
+
+## Decisions in force for this repository
+
+- Stack: Python 3. The GUI is part of the first round; it is not deferred behind a CLI.
+  tkinter for now, with a richer toolkit expected later. No headless apply gate yet:
+  the plan/confirm step lives in the GUI only until a test genuinely needs otherwise.
+- Input format, **reversed this round (see the reference directory's current Q&A
+  round): `.loc` cache lists only, never the `.gpx` pocket query.** The user feeds
+  `.loc` - the Ahrtalbahn records that started the whole measurement series came
+  from that file - and the field-by-field comparison that rejected `.loc` earlier
+  is history, not policy: it lives in `background/` in the reference directory.
+  Shape, read on the samples: root `<loc version="1.0" src="Groundspeak">`, one
+  `<waypoint>` per cache; the GC code is the `id` attribute of `<name>`, the cache
+  name is that element's text (CDATA, and it ends with a newline that must be
+  stripped); `<coord lat lon>` is decimal degrees, 6 digits in these files;
+  `<type>`, `<link>`, `<difficulty>`, `<terrain>`, `<container>` are read and
+  ignored. The GPX namespace facts (default namespace
+  `http://www.topografix.com/GPX/1/0`, Groundspeak block
+  `http://www.groundspeak.com/cache/1/0`) are no longer parsed by this app, and
+  a `.gpx` fed in is refused: the root element is not `<loc>`.
+  Consequences decided with the reversal: `.loc` carries **no** `archived`/`available`
+  (only GPX did), so every waypoint in the file is pushed silently and the user
+  filters when the file is made; the Description keeps the whole
+  `<cache name> by <uploader>` string, so long names are cut at the field's
+  50 bytes; the `-wpts.gpx` companion is out of the app entirely, and a
+  `<waypoint>` whose `id` is one of the parking/reference pseudo-codes
+  (`PKxxxxx`, `R0xxxxx`) is reported and never a row of the table.
+- On-device shape: one **saved location** per geocache. Not courses, not plain waypoints.
+  All of them live in a single device file, verified on the unit as `GARMIN/Locations/Locations.fit`
+  (folder name `Locations`, not `LOCATION`). It is present even with zero saved locations: 110
+  bytes, holding only the file-identity and file-creator messages. Read and write that whole file; a
+  pocket query delta is a rewrite. **Measured: the device merges what is
+  sent instead of replacing the file, so rewriting without the stale entries
+  does not drop them - removal is a delete of the file object over
+  MTP first, then the push, and that route is measured (see the
+  write-target bullet). The record
+  layout inside it is read from the file's own definition message; the
+  forum-derived one was wrong.
+- Sync model: match by geocache code, never by display name **and never by
+  coordinates**. Decided this round: the POI Name is the identity - "for our
+  caches these are always uniquely identifiable" - so no coordinate tolerance is
+  needed and none is implemented (the old **±1 semicircle** compare is gone). A
+  code that is both on the unit and in the list is **rewritten from the list**:
+  Name, latitude, longitude and Description come from the file, so a point that
+  moved and a missing Comment both land. Measured consequence of that choice:
+  against the unit's current 20 records such a rewrite changes **all 20** - the
+  unit holds the cache name without the uploader where the list says
+  `<cache name> by <uploader>` - and moves 7 of them by
+  1..5 semicircles (<= 2 cm, the file's own 6-decimal rounding), so re-pushing a
+  list is not "already in sync" unless the unit's file already carries the
+  list's bytes; `sync.identical` compares record bytes ignoring order, and that
+  is the only test behind the refusal. A device entry whose Name carries no GC
+  code is foreign content: it gets **a row of its own with a box** (see the
+  Table UI decision) - kept by default, deleted only when that box is
+  unchecked, because decided, nothing important is saved on this unit and
+  deleting one is the user's call. A row the unit holds that no loaded list
+  names travels into the written file **byte for byte**, unknown fields and
+  the icon index included.
+- Name format, decided: **code-first**. A saved location's Name is the geocache code
+  (`GC8W5EP`) and the cache name goes into the Description field. `Cache Name - GCxxxx`
+  was rejected: the Name field is **32 bytes** on the wire (the forum's "15 bytes"
+  was wrong, corrected by the measured record layout below), too short for a cache
+  name and a code in general, and matching reads the code straight out of Name;
+  truncation can only ever happen in Description, which the unit displays as
+  **Comments** (measured: cache names with umlauts and all).
+- Table UI, decided this round: the plan textbox is replaced by an **interactive
+  table** - one row per geocache code, the unit's rows and the loaded lists' rows
+  in the same place - with a **small debug box** below it holding reports only.
+  - Colours: a record that **stays** is blue, a record **going in as new** is
+    green, and a red row is **out of the file** - either an unchecked row the
+    unit holds (a deletion) or an unchecked row only a list holds (withheld).
+  - **One box column works both ways:** unchecking a green row keeps it out of
+    the written file, unchecking a blue row deletes it from the device. **Absence
+    from a loaded list no longer deletes anything**, which is the point of the
+    table: a short list can no longer quietly drop 20 saved locations.
+  - The user may load **several `.loc` files in one session**: they accumulate
+    into the one table and the one desired state, and where two files carry the
+    same code **the later load wins** - that file's point, Comment and name land
+    in the row, and the row names the file its values came from.
+  - Apply says: **"This will delete x, keep y, and add z locations to your
+    device"**, with unchecked loaded rows called out as withheld.
+- Every device mutation is gated: show the table and its counts, then apply only
+  after confirmation.
+- The Edge 1050 exposes no mountable filesystem: every file operation goes through the
+  device's transfer protocol (MTP, the same one Windows Explorer uses when the unit is
+  plugged in), which Python does not implement. So some external thing carries the bytes,
+  and that choice is a real decision, not an abstraction: on Linux either the libmtp
+  that is already installed on the development host (reached through `ctypes`, or driven
+  through its `mtp-*` command-line tools) or the KDE desktop's own MTP service. Never
+  through `lsblk`/`udisksctl`. The KDE service can hold the device, so expect to have to
+  take it over before a session works - and never do that silently. jmtpfs is ruled out:
+  it is not available as a package on the development host, and installs from third-party
+  repositories are discouraged there. Windows support is deferred for this round, but the
+  device layer must not hard-wire Linux-only assumptions beyond the transport itself.
+- FIT licensing, hard rule: `garmin-fit-sdk` is under Garmin's FIT Protocol License,
+  whose terms forbid distributing it or any derivative under GPL. Never vendor, copy, or
+  translate its source or message definitions into this repository. Implementing the FIT
+  protocol in our own code is permitted; a user-installed SDK used as a local diagnostic
+  is permitted. Decided: the app implements its own minimal FIT reader (file header,
+  the record types saved locations need, write-back) and carries no runtime dependency
+  on Garmin's SDK and no code derived from it.
+- Transport, decided by the device: libmtp 1.1.23 already installed on the development
+  host. It lists the unit (Manufacturer Garmin, Model Edge 1050, firmware 3322) even though
+  its VID/PID is not in libmtp's table - the MTP interface string is what makes it work -
+  and `mtp-detect`, `mtp-filetree` and `mtp-getfile <fileid> <path>` all ran clean with the
+  desktop file manager open and no KDE MTP service installed. Drive those tools, or the
+  library through `ctypes`; never through `lsblk`/`udisksctl`.
+- `mtp-sendfile` is broken on this unit. libmtp tries to resolve the target storage
+  (`get_suggested_storage_id`) by enumerating the metadata of every object, and this Edge
+  rejects that call (error 02fe: `get_all_metadata_fast(): could not get proplist of all
+  objects`), so `mtp-sendfile <local> <remote>` fails with 2009 even though folder creation
+  via `mtp-newfolder` succeeds. The ctypes route using explicit parent/storage handles is
+  the one that works: `LIBMTP_Send_File_From_File(dev, local_path, LIBMTP_file_t*, ...)`,
+  filling the struct's `parent_id`, `storage_id`, `filename` and `filetype` yourself.
+  Folder ids used: `GARMIN` 1, storage `Internal Storage` 0x00010001.
+- Write target: `GARMIN/Locations` (folder 23) refuses uploads with
+  `PTP Layer error 200f: ACCESS DENIED`. The inbox `GARMIN/NewFiles` (folder 43)
+  accepts them; a `.fit` sent there with the device's own name is stored, read back
+  byte-identical, and the device absorbs it on the next boot (unplug required) and
+  leaves the inbox empty again. Measured: that file **merges** into
+  `GARMIN/Locations/Locations.fit` - an 8-record file whose codes were disjoint
+  from the 20 on the unit was followed by **28** saved locations, and the
+  downloaded file held 28 records (3540 bytes) - so the inbox file is *not*
+  a replacement and cannot delete anything by omission. The earlier 3-record
+  probe could not tell the two apart: its records were a subset of what was
+  already on the unit, so 3 was the expected answer either way.
+  The removal test is staged in the inbox (the device's own 8 Ahrtalbahn
+  records, byte-identical copies, as the whole file): **8 saved locations
+  after the next unplug = omission deletes after all; 28 = merges keyed by
+  code, so stale entries survive and the sync model needs a real removal
+  route; 36 = blind append, no dedupe by code, so repeated pushes duplicate.**
+- **Answer, measured: 28.** The inbox file was absorbed and the unit still
+  showed 28 saved locations, so **omission does not delete**. The inbox
+  demonstrably *adds* (round 5's disjoint 8 went from 20 to 28) and nothing
+  else. Deletion, and re-pointing, need a different route; the whole-file
+  rewrite the app renders is only half a sync; the other half is
+  the delete measured below.
+- **Replace loop verified through the GUI by the user:** read the device, load
+  the list, Apply (delete the object, then push the file to the inbox), unplug
+  - and the saved-locations screen showed **exactly the new list**, nothing
+  stale. That confirms the delete-then-push route end to end, which is why
+  `Apply` keeps running it **even when the table removes nothing**: a merge
+  would silently keep the records the unit already holds.
+- The removal route, measured end to end: **delete the `Locations.fit` object
+  in `GARMIN/Locations` over MTP, then send the rewritten file to the inbox.**
+  Folder 23 refuses object *creation* (`200f`) and allows *deletion*; after
+  `LIBMTP_Delete_Object` the folder re-listed empty in the same session. The
+  boot that followed came back with **20 saved locations** and the file read
+  back from the unit held exactly the 20 records pushed (2572 bytes, field
+  `254` renumbered 0..19 in its own order), so **delete + inbox push is the
+  route: add, update and delete all work by rewriting.** That is what
+  `Device.delete_file` does, and it **verifies the folder no longer holds the
+  name before anything is pushed**: a silent failure would merge the new file
+  into the records that were meant to die, so `Controller.apply` aborts. The
+  device's own file is downloaded and parsed before the delete
+  (`_gitignored/device-run/Locations-before-delete.fit`), so a boot that comes
+  back wrong goes straight back in a new session.
+- The device's saved-locations file is **not byte-identical to what was sent**:
+  the unit re-orders the records (the 20 came back starting `GCBKZPF`, not
+  `GC8W5EP`) and renumbers field `254` to match its own order, so a pushed
+  file and the file read back differ in sha while holding the same records.
+  Compare by code set, never by bytes; ids are re-used too (the file was object
+  344 again after the boot).
+- What the merge does with a code it already has, read off the bytes of the
+  unit's own file: it **keeps its own record**. `GC52X8J` was on the unit before
+  this app pushed a copy, and the file still holds the unit's latitude (field
+  `1`, one semicircle off this pocket query's) while every other pushed record
+  matches what was sent. Measured once, so treat it as a lead: the confirming
+  probe is a file that repeats an existing code ~0.01 degrees off and asks whether
+  the map point moves. Until it moves, the inbox demonstrably **adds only** -
+  re-pointing a cache or giving one a Description is not possible by push.
+
+- Opening the device must be **uncached**: `LIBMTP_Detect_Raw_Devices` then
+  `LIBMTP_Open_Raw_Device_Uncached`. The cached route is the KDE desktop's device
+  object and refuses `LIBMTP_Get_Files_And_Folders`, so nothing in this app opens
+  it that way.
+- The folder tree is walked with the same call the files are listed with:
+  `LIBMTP_Get_Files_And_Folders(dev, storage_id, folder_id)` with **folder id 0**
+  returns the whole index (measured: 1247 entries, folders included). `LIBMTP_Get_Folder_List`
+  returns NULL on an uncached device, the header's own root sentinel
+  `LIBMTP_FILES_AND_FOLDERS_ROOT` (0xffffffff) returned only the 2 storage roots,
+  and `LIBMTP_Get_Filelisting` is deprecated and returned 0 items. Ids shift between
+  sessions and ids of deleted objects get reused, so nothing is remembered across runs.
+- Storage ids come from `LIBMTP_Get_Storage` plus a raw byte read of
+  `LIBMTP_mtpdevice_struct::storage` (offset 24) and `LIBMTP_devicestorage_struct`
+  (72 bytes: id @0, `StorageDescription` @40, `VolumeIdentifier` @48, `next` @56)
+  through `ctypes.string_at`. Mirroring those two structs with `ctypes.Structure`
+  and dereferencing them **segfaulted the process on this host** - the file struct and
+  the raw-device struct mirror fine, so the fix is specific to these two.
+- In `LIBMTP_file_struct`, the `next` field must be typed `POINTER(_FileStruct)`:
+  a `c_void_p` there returns an int and the linked-list walk dies at
+  `'int' object has no attribute 'contents'`.
+- **Device hazard, measured: connecting and listing the unit seconds after a replug
+  crashed the Edge.** A watcher that waited for the device to reappear and then read
+  it immediately took the unit down and had to be killed by hand. No auto-connect,
+  no reconnect loop, no timer-driven re-read anywhere in this app: one explicit
+  session per user action, each closing its own device.
+- The app checks its own work twice: a device file whose length, `header_crc` or
+  trailer does not add up is refused before a plan is built, and
+  `sync.Table.build` renders, re-parses and re-checks the candidate file (record
+  count and CRC self-check) before anything is offered for upload. No coordinate is
+  compared when planning - identity is the Name - and the one coordinate fact
+  worth remembering is that the file's 6 decimal degrees are already 3 semicircles
+  of rounding (measured up to 5 against the unit's own records, ~2 cm), which is
+  why a coordinate could never have carried the identity.
+- libmtp needs a UTF-8 locale on this host: the shell has `LANG=en_US.UTF-8` but
+  `LC_TIME=en_DE.UTF-8`, which does not exist there, so libmtp prints
+  "please switch your locale to an UTF-8 locale" and misbehaves. Run every libmtp call
+  with `LC_ALL=en_US.utf8` (installed; `C.utf8` also fine) from the process environment
+  only. Do not change the user's locale configuration.
+- libmtp 1.1.23 has no FIT filetype: its `LIBMTP_filetype_t` enum ends at
+  `LIBMTP_FILETYPE_UNKNOWN = 44`, which is what `find_filetype` assigns to `.fit`.
+  The Edge accepted the upload with that value, so filetype 44 works for sending;
+  whether the device's boot-time parser cares about the MTP type tag is untested.
+- FIT CRC scheme, measured on all three device samples: CRC-16, reflected, polynomial
+  `0xA001`, init 0, no final xor. `header_crc` covers header bytes 0..12; the 2-byte
+  file trailer is the CRC of the whole data block written little-endian; the CRC of
+  the entire file including both CRCs is `0x0000`, which is the self-check to run
+  before every write. This is what makes the no-SDK writer possible.
+- KDE conflict, decided: detect and instruct, never work around it silently, and **never
+  close the user's file manager**. On the development host nothing was holding the device and
+  nothing needed to be closed.
+- Capacity, decided and closed: the app refuses above **100** saved locations and
+  says so - counted over the **checked** rows of the table, and the refusal stays
+  at Apply: the table does not colour the overflow rows, it lets you look at
+  them and stops the button. 100 is the **cap in force**, not a measured device
+  limit and not a safety net for a later measurement: the user is content with
+  100 saved locations on this Edge and does not want the real ceiling probed. Do
+  not raise the number without a measurement, and never describe 100 as the
+  device's limit.
+- Traditional caches first, decided: the cache list's type is read
+  (`<type>Geocache</type>`) and **not used**, so a multi or mystery cache is pushed
+  at its declared point under the plain geocache code. That is a listed TODO in
+  `README.md`, not something to code around now; the sub-location naming rule
+  (`-1`/`-2`, `-S` for a solved mystery point) stays deferred.
+- Backups, decided: the `Locations.fit` downloaded before each apply is kept as a
+  **named session artifact** under `~/.local/share/edge-caching` (`XDG_DATA_HOME`
+  wins), named `2026-12-06-1510-before-20caches.fit` so the list sorts by time,
+  and the app keeps **at most 10** of them, dropping the oldest; only names this
+  app wrote are ever deleted. A **Restore backup** action sends a stored file
+  back over the same delete-then-push route - verbatim, no diff, because the
+  inbox file only merges - after backing up what is on the unit now. These
+  artifacts are the rollback: the device's own copy is not needed.
+- No post-boot verification, decided: the file is checked before it is sent (rendered,
+  re-parsed, CRC self-check, record count) and the delete is verified in the
+  same session; after the push the run ends and the user unplugs and finishes.
+  Reading the unit back and diffing it against the plan is deliberately not part
+  of the flow.
+- Empty run, decided: under the table the **only** refusal is a file that would
+  come out **byte-identical** to the one the unit holds (`sync.identical`, record
+  bytes, order ignored) - "already in sync" - and such a run **opens no MTP
+  session**: it would still delete the unit's file and cost a boot for no effect.
+  A run that rewrites values is allowed, because those bytes differ.
+  `Controller.prepare` stops it; `apply` keeps its own "nothing prepared" gate
+  ahead of that check.
+- The tkinter freeze during a session is accepted: one MTP session per button
+  press, synchronous, no threads and no watcher - see the device hazard above.
+- The KDE-holds-the-device branch stays untested on this host: nothing there has
+  ever held the unit. The code path exists, detects and instructs; do not build
+  test scaffolding for it.
+- Parking and reference points, and the `-wpts.gpx` companion: **out of the app
+  since the input format reversed** - the input is a `.loc` list of caches, and
+  parking points only ever existed in the GPX form. A `<waypoint>` whose `id` is
+  a pseudo-code (`PKxxxxx`, `R0xxxxx`) is reported and never pushed, and a list
+  with no GC code at all is refused before a plan exists. Multi-cache and
+  mystery-cache handling stays later work with its own naming rule (`-1`/`-2` per
+  location, `-S` for a solved mystery location); do not code for it now.
+- Build order: a **read-only device run comes first** - plug the Edge in, list
+  `GARMIN/Locations/`, dump the device's own saved-locations file, and record what it
+  actually contains. Only then write the app, against those measurements. Done: the
+  forum-derived layout was replaced by the measured one below; the 15-byte Name limit
+  from the forums was wrong, the Name field on the wire is 32 bytes zero-padded.
+- Record layout, read from the file's own **definition message** (the data block
+  opens with one definition per message type, listing every field as id, size, type),
+  verified on the device's `Locations.fit`: saved locations are **message 29**, a
+  record of `0x02` plus **120 field bytes**, little-endian, in this order (offsets
+  counted from the record start, the `0x02` included):
+  field `253` u32 @1 = `1165490472` | field `0` 32-byte string @5 = **Name** (the
+  GC code, ASCII zero-padded) | field `1` s32 @37 = latitude | field `2` s32 @41 =
+  longitude, both in semicircles `round(deg * 2**31 / 180)` | field `18` sixteen u8
+  @45 (all `0xFF`, unset) | field `254` u16 @61 = **the record's index in the
+  file** (measured: 0,1,2…27 in file order in the unit's own 28-record file - it
+  renumbers what it absorbs) | **field `3` u16 @63 = 81
+  (bytes `51 00`), the icon index** | field `4` u16 @65 = `0xFFFF`
+  (unset: the altitude slot) | field `5` u16 @67 = `0xFFFF` (meaning unknown) |
+  **field `6` 50-byte string @69 = Description** (empty in the unit's own records)
+  | field `17` u8 @119 = `0xFF` | field `21` u8 @120 = 1.
+  The empty 110-byte `Locations.fit` declares no message 29 at all. The app re-reads
+  that definition (`fit._layout_of`) and refuses a file whose message 29 puts the
+  fields elsewhere, instead of writing into a layout it has not seen. The file's
+  `FILE` and `FILE_CREATOR` messages carry the unit's identity (product 4440,
+  `garmin_product` `edge_1050`, `type` 8, `manufacturer` `garmin`,
+  `software_version` 3322 = the firmware) and the header's `profile_version` tracks
+  the authoring software: emit a file whose header and identity messages are copied
+  from the device's own file, never invented.
+- Icon, measured and rejected: field `3` (u16 @63) **is** the icon index - a
+  probe pushed 0, 1, 2, 4, 8, 16, 32 and 80 there and the map screen drew
+  different symbols for those records, while the 81 the unit writes for itself
+  is the cache box. Decided: the app **never writes field `3`** - the other
+  values are symbols the map reserves for its own purposes (an elephant, an
+  airport), so re-using them for caches would falsify the map. The field is
+  parsed for reports and travels unchanged with the record it was copied from.
+  After the probe, a cleanup file set every record back to 81 and went through
+  delete + inbox push. Custom POI icon kits (POI Loader `.ovk`/`.ovl` BMP sets)
+  are a different subsystem from saved locations and do not apply to this file.
+- Description is field `6`, 50 bytes, zero-padded, UTF-8, and measured on the
+  screen: it is what the saved location shows as **Comments**, cache names with
+  umlauts and all. Decided: **every** record the app writes carries the list's
+  whole `<cache name> by <uploader>` string there, because a code present in
+  both is rewritten from the list (see the Sync model decision). Measured: the
+  20 records the unit holds now show the name **without** the uploader, so the
+  next apply of that list changes all 20 Comments. Truncation can only happen
+  in this field, never mid-character, and matching never reads it.
+
+- Record provenance: the two probe records came from **Garmin Express**, whose bytes
+  are Garmin's own and known to be accepted, so the layout measured there is the
+  layout we emit. Caveat, sharpened by the measurement: that file's `FILE_CREATOR`
+  reports `software_version` 3322, the firmware version, not Express - so the measured
+  layout may already be the Edge's own writer, which is the better case. Copy records
+  byte-for-byte from the device's file and change only Name, latitude, longitude and
+  the Description (field `6`); the icon index and every other field travel unchanged
+  unless a probe explicitly asks for them. If a push leaves a `.fit` on disk, that
+  file is the primary artifact: it is readable without touching the device.
+- No test suite this round, decided: nothing is automated against the app; the
+  loop is verified by hand in the GUI until the user is happy with it, and the
+  suite that comes later orchestrates the GUI and the device in one loop. The
+  old suites are gone from this repository's history - see the squash note under
+  Git. Nothing that is committed may reveal the near-home pocket query, and no
+  `.fit` device dump is ever tracked: they live under `_gitignored/device-run/`
+  and are read only by hand.
+- Files written to the device are only indexed when the device is unplugged. Plan the write
+  loop around that.
+- Repo hygiene: no hardware leftovers. No KiCad/FreeCAD/PlatformIO rules, no PCB or 3D-print
+  directories, no kit or storefront badges. `_gitignored/` scratch directories are created
+  locally as needed and ignored. Nothing personally identifiable about this user's
+  environment is ever tracked, in a file or in a commit message: no near-home cache
+  names, no near-home pocket-query filename, no device dump, no machine path. The
+  committed sample list is `tests/fixtures/Ahrtalbahn.loc` - public geocaching.com
+  data in the Ahr valley, far from where the user lives.
+- Licensing: GNU GPLv3 only (`LICENSE`). No Creative Commons license, no storefront references
+  in this repo.
+- Git: the working branch is **`master`** - commit there directly, no feature branch
+  needed. Do not rewrite its history: no rebase, no force-push, no amend once a
+  commit is on `master`. Milestones get **annotated** tags; `FirstProto` marks the
+  first working prototype (the table-based GUI, verified on the unit).
+  The history was squashed to one root commit **before the first push**, so nothing
+  published predates it - do not squash or rewrite again. Every commit carries the
+  co-author trailer `UR-025 <UR-025@binary-6.de>`, and this repository is public:
+  write as if a stranger will read it.
+- CHANGELOG.md stays empty until a release is cut: until then the record is the
+  commit messages, this file, and the reference directory's `notes/qa-round-N.md`.
+  Write the entry at release time from what actually shipped.
+
+## Open questions
+
+These are not settled; do not resolve them by assumption. See the current Q&A round in the
+reference directory.
+
+- Whether a merge updates a record the device already holds: a pushed file
+  repeating a code with new coordinates or a new Description - does the unit
+  take the new values or keep its own? Still unmeasured, and no longer
+  blocking: the apply path deletes the file first, so updates and Descriptions
+  land as new records; this only decides whether a push alone can ever
+  re-point something.
+- The record's optional fields are declared by the file itself; `254` is now
+  explained (the record's index, 0..n-1 in the unit's own file) but the rest
+  are still unknown: field `4` (`0xFFFF`, the altitude slot), field `5`
+  (`0xFFFF`), field `17` (`0xFF`), field `21` (1), and field `18`, sixteen
+  `0xFF` bytes. Emit them as measured; do not invent values.
+- Whether the device keeps the previous `Locations.fit` in `Debug/Backup`
+  when it takes the inbox file. **Parked: nobody needs it** - the app's own
+  downloaded copy of the device file is the safety net, so this is not
+  chased further unless a rollback feature is designed.
+- Whether the device's boot-time parser cares about the MTP file type tag, or only the
+  filename and extension.
+- The real capacity limit: **Parked by decision** - 100 saved locations is the
+  cap in force (see the Capacity decision), the ceiling is not being measured
+  and the app's refusal is what the user wants.
+- Windows support level (deferred for this round), a richer GUI than tkinter, and a
+  headless apply gate: all three stay open until the device run and the draft say what
+  they need.
+
+
+## Contribution rules
+
+See `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` for human contributors; the git rules above
+apply to agents.

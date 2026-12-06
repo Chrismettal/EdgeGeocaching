@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "edge-caching"
+version = "0.1.0"
+description = "Sync geocaching.com pocket queries to a Garmin Edge 1050 as saved locations over MTP"
+requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+# No runtime dependency: tkinter is stdlib, the device speaks MTP through the
+# system's libmtp via ctypes, and the FIT file is read and written by this
+# repository's own code (see AGENTS.md for the licensing reason).
+dependencies = []
+
+[project.scripts]
+edge-caching = "edge_caching.__main__:cli"
+
+[tool.setuptools]
+packages = ["edge_caching"]

@@ -1,0 +1,34 @@
+# Local scratch, never published (see AGENTS.md)
+_gitignored/*
+.env.local
+.env.*.local
+
+# Pocket queries and device dumps are input data, not source
+*.loc
+*.gpx
+*.fit
+Example\ Query/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# Editors / OS
+.vscode/
+.idea/
+*.code-workspace
+.DS_Store
+
+# office lock files
+.~lock*
+
+# Markdown notes that are usually linked here
+Notebook.md

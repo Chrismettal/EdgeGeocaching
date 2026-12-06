@@ -15,9 +15,7 @@ from .gui import main
 def cli(argv=None):
     parser = argparse.ArgumentParser(
         prog="edge-caching",
-        description="Reconcile Groundspeak .loc cache lists against the saved "
-                    "locations on a Garmin Edge, over MTP. Reads and edits a "
-                    "table only until the GUI confirms.")
+        description="Helper to put geocaching pocket queries on Garmin Edge")
     parser.add_argument(
         "--cache-list", metavar="LOC",
         help="cache list (.loc) to load at start-up")

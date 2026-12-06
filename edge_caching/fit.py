@@ -1,9 +1,5 @@
 """Minimal FIT reader and writer for the Edge 1050 saved-locations file.
 
-No Garmin SDK, and nothing copied from it: the facts encoded here were measured
-byte by byte on this unit's own ``GARMIN/Locations/Locations.fit`` (see
-``AGENTS.md`` for the same record):
-
 * 14-byte header, then the data block, then a 2-byte trailer.
 * CRC is CRC-16, reflected, polynomial ``0xA001``, init 0, no final xor.
   ``header_crc`` covers header bytes 0..12, the trailer is the CRC of the whole

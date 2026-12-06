@@ -82,6 +82,12 @@ rows are red, and the route is written up in this section and in
 an imported list, a refusal - is the one line under the buttons, replaced by
 the next action.
 
+The question itself, and both file pickers, are drawn by **your desktop's own
+dialog tool** - `kdialog` on KDE, `zenity` on GNOME - so they look like the rest
+of your desktop and follow its theme; tkinter's dialog is only the fallback
+when neither is installed. Closing a dialog without choosing reads as "no" on
+the status line, never as an error.
+
 ## Run refused rather than run
 
 * **Before the unit has been read.** **Import List**, **Apply** and **Restore

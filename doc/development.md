@@ -18,6 +18,14 @@ decision.
   Debian's `libmtp9t64` and Fedora's `libmtp` carry the versioned soname
   (and the device rules with them), while only `libmtp-dev` / `libmtp-devel`
   add the header and the unversioned link, neither of which the app uses.
+* Dialog tools are **optional**: `kdialog` (KDE) or `zenity` (GNOME) is spawned
+  for the two file pickers and the three confirmations, tk's own dialog being
+  the fallback when neither is installed. Nothing installs either one. Measured
+  on the development host (KDE): `zenity` 4.2.2 present, `kdialog` absent but
+  packaged under that name for Arch, Debian/Ubuntu, Fedora and openSUSE; the
+  KDE file manager's CLI cannot return a path, so it is not in the chain, and
+  zenity has no start-directory option - only `--filename` - so the backup
+  store is pre-opened only when `kdialog` is the tool in hand.
 * The Edge plugged into this machine with its USB cable, in MTP mode. If a
   KDE MTP service is holding the unit, the app says so and tells you what to
   do: it never stops anything for you.

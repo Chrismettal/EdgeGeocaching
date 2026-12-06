@@ -19,6 +19,11 @@ Relies on the `Saved Locations` feature to commit downloaded pocket queries onto
 | Fedora / RHEL   | `sudo dnf install python3-tkinter libmtp`                            |
 | Arch            | `sudo pacman -S python libmtp` (Arch's `python` already has tkinter) |
 
+Optional, for nicer dialogs: the app asks the desktop's own dialog tool for its
+file pickers and its yes/no questions - `kdialog` on KDE, `zenity` on GNOME,
+`sudo apt install kdialog` / `sudo dnf install kdialog` / `sudo pacman -S kdialog`.
+Without either one, the app still works and uses tkinter's own dialogs.
+
 ## Usage
 
 1. Start the app with:

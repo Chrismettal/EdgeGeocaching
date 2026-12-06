@@ -184,6 +184,31 @@ this repository and do not copy its contents into files that are intended to be 
   the style class `Heading`, `Treeview -background` paints the rows and
   `-fieldbackground` the empty space below them, which is where the
   table's colours have to be set.
+- File pickers and confirmations, decided this round: **not drawn by tkinter** -
+  its dialogs keep the tk look and stay light where the window is dark - so
+  `edge_caching/picker.py` spawns **the desktop's own dialog tool**, in the
+  script convention's chain: `kdialog` (KDE) then `zenity` (GNOME) then tk's
+  own dialog as last resort, for **both** file pickers and all three yes/no
+  confirmations. Measured on this host (KDE, so the Qt look is the target):
+  `zenity` 4.2.2 is installed (Arch package `zenity`), `kdialog` is **not** -
+  Arch's `extra.db` has a package named `kdialog` (also Debian/Ubuntu, Fedora,
+  openSUSE under that same name), and its `--getopenfilename [startDir] [filter]`
+  prints the chosen path (exit 0 pick, 1 cancel), `--yesno` gives 0 yes / 1 no /
+  2 cancel. `zenity --file-selection --file-filter="NAME | *.pat"` prints the
+  path too, exit 0/1 and **5 = timeout** per its own man page; it has **no
+  start-directory option**, only `--filename`, so under zenity the backup store
+  is not pre-opened. `yad` (XFCE) is not installed and not coded for. **Dolphin
+  is not the picker**: its CLI offers only `--select --split --new-window --admin
+  --daemon` plus URL arguments - it can show a folder, never hand back what was
+  chosen. There is no cross-desktop "system file picker" to call: `xdg-open`
+  and `gio open` go the other way (open something *in* a desktop app, print
+  nothing), and .NET's `OpenFileDialog` is Windows-only. A rewrite onto
+  PySide6 (`QFileDialog` follows KDE theming for free) was considered and
+  **rejected** this round: dependency plus rebuilding the table as a
+  `QTableWidget`. **Cancel is never an error**: a non-zero exit reads as
+  "nothing picked" / "no", the run stops, and the status line says so. Nothing
+  new is a hard dependency, and installing `kdialog` is the user's call, never
+  done for them.
 - Every device mutation is gated: show the table and its counts, then apply only
   after confirmation.
 - The Edge 1050 exposes no mountable filesystem: every file operation goes through the

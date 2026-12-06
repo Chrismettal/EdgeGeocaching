@@ -45,6 +45,11 @@ Why the shape is this way (measured facts and decisions, see ``AGENTS.md``):
   X11), so :mod:`edge_caching.theme` draws the whole window in Dracula's
   palette through ``clam``. The three row colours are the same three meanings
   in new hues: a staying row is cyan, a new one green, an out one red.
+* The two file pickers and the three yes/no confirmations are **not drawn by
+  tkinter**: :mod:`edge_caching.picker` asks the desktop's own dialog tool
+  (``kdialog`` on KDE, ``zenity`` on GNOME), so they look like the rest of the
+  user's desktop, and Tk's dialog is only the last resort where none is
+  installed. Cancel is reported on the status line, never as an error.
 """
 
 from __future__ import annotations
@@ -55,9 +60,8 @@ import tempfile
 import tkinter as tk
 from tkinter import ttk
 from tkinter import font as tkfont
-from tkinter import filedialog, messagebox
 
-from . import backups, sync, theme
+from . import backups, picker, sync, theme
 from .device import Device, DeviceError
 from .fit import FitError, LocationsFile
 from .loc import LocError
@@ -489,8 +493,7 @@ class App:
     # --- inputs ---------------------------------------------------------
 
     def pick_list(self):
-        path = filedialog.askopenfilename(
-            title="Import List (.loc)", filetypes=[("cache list", "*.loc")])
+        path = picker.open_file("Import List (.loc)", [("cache list", "*.loc")])
         if not path:
             return
         try:
@@ -526,7 +529,7 @@ class App:
             self.report(f"apply refused: {error}")
             return
         if self.c.inbox_holds_saved_locations():
-            if not messagebox.askyesno(
+            if not picker.ask_yes_no(
                     "Inbox not empty",
                     "GARMIN/NewFiles already holds a Locations.fit that has "
                     "not been absorbed yet. Delete it first? Nothing on the "
@@ -537,8 +540,8 @@ class App:
         # the confirmation stays one sentence: the table above already shows
         # which rows are red, and the route the delete-then-push takes is
         # written up in doc/how-it-works.md, not in this window.
-        if not messagebox.askyesno("Apply this table to the Edge?",
-                                   self.c.prompt(), parent=self.root):
+        if not picker.ask_yes_no("Apply this table to the Edge?",
+                                 self.c.prompt()):
             self.report("not applied: confirmation declined")
             return
         try:
@@ -560,10 +563,9 @@ class App:
             self.report("nothing to restore: Apply keeps the file the unit "
                         "held before it, the newest 10 of them")
             return
-        path = filedialog.askopenfilename(
-            title="Restore backup (.fit)",
-            initialdir=str(backups.directory()),
-            filetypes=[("saved locations", "*.fit")])
+        path = picker.open_file("Restore backup (.fit)",
+                                [("saved locations", "*.fit")],
+                                start_dir=backups.directory())
         if not path:
             return
         try:
@@ -571,10 +573,9 @@ class App:
         except sync.SyncError as error:
             self.report(f"backup refused: {error}")
             return
-        if not messagebox.askyesno(
+        if not picker.ask_yes_no(
                 "Restore this backup on the Edge?",
-                f"Write these {len(file.records)} saved locations to the Edge?",
-                parent=self.root):
+                f"Write these {len(file.records)} saved locations to the Edge?"):
             self.report("not restored: confirmation declined")
             return
         try:

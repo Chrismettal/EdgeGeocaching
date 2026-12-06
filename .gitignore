@@ -9,6 +9,10 @@ _gitignored/*
 *.fit
 Example\ Query/
 
+# The one cache list that is a fixture of this repository (see AGENTS.md):
+# public geocaching.com data in the Ahr valley, no near-home content.
+!tests/fixtures/*.loc
+
 # Python
 __pycache__/
 *.py[cod]

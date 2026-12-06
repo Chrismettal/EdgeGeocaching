@@ -55,7 +55,11 @@ def _libc_setlocale_utf8():
 
 
 def _load_libmtp():
-    for candidate in ("libmtp.so", "/usr/lib/libmtp.so", "/usr/lib64/libmtp.so"):
+    # The bare libmtp.so is the linker name: Arch ships it in the one libmtp
+    # package, Debian's libmtp9t64 and Fedora's libmtp ship only the versioned
+    # soname, so both names are tried before the absolute paths.
+    for candidate in ("libmtp.so", "libmtp.so.9", "/usr/lib/libmtp.so",
+                      "/usr/lib64/libmtp.so"):
         try:
             return C.CDLL(candidate)
         except OSError:

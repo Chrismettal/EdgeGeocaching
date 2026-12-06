@@ -13,7 +13,11 @@ decision.
 * libmtp as a **system** library (1.1.23 on the host everything was measured
   with), reached through `ctypes`. No Python packages are needed at runtime,
   and no Garmin SDK is used or shipped - see
-  [fit-format.md](fit-format.md) for the licensing rule.
+  [fit-format.md](fit-format.md) for the licensing rule. The loader asks for
+  `libmtp.so` and then `libmtp.so.9`, so the **runtime** package is enough:
+  Debian's `libmtp9t64` and Fedora's `libmtp` carry the versioned soname
+  (and the device rules with them), while only `libmtp-dev` / `libmtp-devel`
+  add the header and the unversioned link, neither of which the app uses.
 * The Edge plugged into this machine with its USB cable, in MTP mode. If a
   KDE MTP service is holding the unit, the app says so and tells you what to
   do: it never stops anything for you.

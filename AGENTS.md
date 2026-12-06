@@ -175,6 +175,18 @@ this repository and do not copy its contents into files that are intended to be 
   and `mtp-detect`, `mtp-filetree` and `mtp-getfile <fileid> <path>` all ran clean with the
   desktop file manager open and no KDE MTP service installed. Drive those tools, or the
   library through `ctypes`; never through `lsblk`/`udisksctl`.
+- Dependency names, read off the packages themselves: `_load_libmtp` tries
+  `libmtp.so` then `libmtp.so.9` before the absolute paths, because the
+  unversioned link is the **dev-package** name everywhere except Arch. Arch's
+  single `libmtp` package holds `libmtp.so`, the header, the `mtp-*` tools and
+  `69-libmtp.rules`; Debian's `libmtp9t64` holds only `libmtp.so.9` +
+  `libmtp.so.9.4.0` and pulls `libmtp-common` (the udev rules and hwdb), with
+  `libmtp-dev` adding `libmtp.so` and `libmtp.h`; Fedora's `libmtp` holds the
+  versioned soname plus the udev rules, `libmtp-devel` the link and header. So
+  the runtime package is sufficient and the app needs no header and no compiler.
+  `tkinter` ships inside Arch's `python`, and is `python3-tk` on Debian/Ubuntu
+  and openSUSE, `python3-tkinter` on Fedora/RHEL. Nothing about either comes
+  from `pip`, and the README Requirements section carries those commands.
 - `mtp-sendfile` is broken on this unit. libmtp tries to resolve the target storage
   (`get_suggested_storage_id`) by enumerating the metadata of every object, and this Edge
   rejects that call (error 02fe: `get_all_metadata_fast(): could not get proplist of all

@@ -50,13 +50,13 @@ record that carries no code (your own points, put there some other way):
 
 | Colour | Meaning |
 | --- | --- |
-| blue | stays on the device |
+| cyan | stays on the device |
 | green | goes in as new |
 | red | out of the file: a deletion, or a withheld row |
 
 The first column is **Keep**, and one click in it moves either way:
 
-* uncheck a **blue** row - that saved location is deleted from the unit;
+* uncheck a **cyan** row - that saved location is deleted from the unit;
 * uncheck a **green** row - that cache is never written.
 
 Being absent from a loaded list deletes nothing. That is the point of the

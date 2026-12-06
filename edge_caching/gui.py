@@ -1,7 +1,7 @@
 """The GUI: tkinter, a **table** of saved locations plus one status line.
 
 The table is the plan: one row per geocache code (and one per foreign device
-record), a box per row, and three colours - blue stays, green goes in as new,
+record), a box per row, and three colours - cyan stays, green goes in as new,
 red is deleted or withheld. Every device mutation is still gated: nothing writes
 until the table has been looked at and the user has said yes.
 
@@ -40,6 +40,11 @@ Why the shape is this way (measured facts and decisions, see ``AGENTS.md``):
   debug box that held them is gone by decision, so no report is multi-line and
   nothing the window says needs scrolling. Why the write takes the route it
   does lives in ``doc/how-it-works.md``, not in the window.
+* The window is **always dark**: tkinter has no dark mode to turn on (Tk 8.6's
+  themes are all light, and Tk 9.0's ``appearance`` attribute does nothing on
+  X11), so :mod:`edge_caching.theme` draws the whole window in Dracula's
+  palette through ``clam``. The three row colours are the same three meanings
+  in new hues: a staying row is cyan, a new one green, an out one red.
 """
 
 from __future__ import annotations
@@ -52,7 +57,7 @@ from tkinter import ttk
 from tkinter import font as tkfont
 from tkinter import filedialog, messagebox
 
-from . import backups, sync
+from . import backups, sync, theme
 from .device import Device, DeviceError
 from .fit import FitError, LocationsFile
 from .loc import LocError
@@ -71,6 +76,9 @@ COLUMN_PAD = 14
 LINK_ON = "Connected"
 LINK_OFF = "Not connected - Read required"
 LINK_SENT = "List sent, unplug Edge"
+
+#: Each label text comes with the colour that means it (see ``theme``).
+LINK_STYLE = {LINK_OFF: "off", LINK_ON: "on", LINK_SENT: "sent"}
 
 
 def _tmpfit(prefix: str) -> str:
@@ -323,6 +331,9 @@ class App:
         self.c = controller or Controller()
         self.root = root
         root.title("Edge Caching")
+        # before a widget exists: everything this window draws is styled by
+        # the app's own dark theme (see edge_caching/theme.py)
+        self.style = theme.apply(root)
 
         # --- the table: one row per code, a box, three colours ----------
         # column id, heading, text anchor. Widths are measured per render
@@ -331,7 +342,7 @@ class App:
         self.columns = (("mark", "Keep", "center"), ("code", "Code", "w"),
                         ("name", "Cache name", "w"), ("lat", "Lat", "w"),
                         ("lon", "Lon", "w"), ("source", "From", "w"))
-        frame = tk.Frame(root)
+        frame = ttk.Frame(root)
         frame.pack(side="top", fill="both", expand=True)
         self.tree = ttk.Treeview(frame, columns=[c for c, _, _ in self.columns],
                                 show="headings")
@@ -339,9 +350,10 @@ class App:
         for column, heading, anchor in self.columns:
             self.tree.heading(column, text=heading)
             self.tree.column(column, stretch=False, anchor=anchor)
-        self.tree.tag_configure("stay", foreground="#1035c4")   # blue
-        self.tree.tag_configure("new", foreground="#0a6b12")    # green
-        self.tree.tag_configure("out", foreground="#b30000")    # red
+        # the three meanings, in the theme's dark-friendly hues
+        self.tree.tag_configure("stay", foreground=theme.CYAN)
+        self.tree.tag_configure("new", foreground=theme.GREEN)
+        self.tree.tag_configure("out", foreground=theme.RED)
         bar = ttk.Scrollbar(frame, orient="vertical",
                             command=self.tree.yview)
         self.tree.configure(yscrollcommand=bar.set)
@@ -354,7 +366,7 @@ class App:
         # Import, Apply and Restore start greyed out: the window itself enforces
         # reading the Edge first, so no list is ever planned against a device
         # nobody looked at.
-        buttons = tk.Frame(root)
+        buttons = ttk.Frame(root)
         buttons.pack(side="bottom", fill="x")
         self.gated = []
         self.buttons = []
@@ -364,17 +376,18 @@ class App:
             ("Apply", self.apply, True),
             ("Restore backup", self.restore_backup, True),
         ):
-            button = tk.Button(buttons, text=text, command=command)
+            button = ttk.Button(buttons, text=text, command=command)
             button.pack(side="left", padx=4, pady=4)
             self.buttons.append(button)
             if gate:
-                button.configure(state="disabled")
+                button.state(["disabled"])
                 self.gated.append(button)
-        self.link = tk.Label(buttons, text=LINK_OFF)
+        self.link = ttk.Label(buttons)
+        self.set_link(LINK_OFF)
         self.link.pack(side="right", padx=8, pady=4)
 
-        self.status = tk.Label(root, text="no rows yet: read from the Edge or "
-                               "import a cache list", anchor="w")
+        self.status = ttk.Label(root, text="no rows yet: read from the Edge or "
+                                "import a cache list", anchor="w")
         self.status.pack(side="bottom", fill="x")
         self.render_table()
         self.start_big(root)
@@ -433,6 +446,12 @@ class App:
         # the toggle line already carries the counts, so it needs no suffix
         self.report(line)
 
+    def set_link(self, text: str) -> None:
+        """Put one of the three texts on the label, with its colour."""
+
+        self.link.configure(text=text,
+                            style=theme.LINK_STYLES[LINK_STYLE[text]])
+
     def set_connected(self, connected: bool) -> None:
         """Hand over the three greyed-out buttons, or take them back.
 
@@ -441,9 +460,9 @@ class App:
         the window holds, not a live connection.
         """
 
-        self.link["text"] = LINK_ON if connected else LINK_OFF
+        self.set_link(LINK_ON if connected else LINK_OFF)
         for button in self.gated:
-            button.configure(state="normal" if connected else "disabled")
+            button.state(["!disabled"] if connected else ["disabled"])
 
     def set_sent(self) -> None:
         """A file is on its way to the unit: nothing else may run now.
@@ -454,9 +473,9 @@ class App:
         unplugs and finishes.
         """
 
-        self.link["text"] = LINK_SENT
+        self.set_link(LINK_SENT)
         for button in self.buttons:
-            button.configure(state="disabled")
+            button.state(["disabled"])
 
     def report(self, text: str) -> None:
         """Write the one status line: the last thing that happened.

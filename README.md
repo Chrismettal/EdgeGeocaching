@@ -37,6 +37,10 @@ python3 -m edge_caching
 `Connected` or `Not connected - Read required`, and after a send it reads
 `List sent, unplug Edge` with every button off until you unplug the Edge.
 
+The window is dark: it is drawn in the Dracula colour scheme, with a
+**cyan** row staying on the device, a **green** one going in as new and a
+**red** one leaving the file or being withheld from it.
+
 ## Output
 
 - Each cache becomes one saved location named by its **geocache code** (`GC8W5EP`)

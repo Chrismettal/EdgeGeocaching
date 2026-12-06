@@ -120,8 +120,9 @@ this repository and do not copy its contents into files that are intended to be 
   table** - one row per geocache code, the unit's rows and the loaded lists' rows
   in the same place - with a **line of status** below the buttons holding the
   reports (a debug box kept a log there; it is gone, see the GUI bullet below).
-  - Colours: a record that **stays** is blue, a record **going in as new** is
-    green, and a red row is **out of the file** - either an unchecked row the
+  - Colours: a record that **stays** is blue (cyan since the dark theme this
+    round added), a record **going in as new** is green, and a red row is
+    **out of the file** - either an unchecked row the
     unit holds (a deletion) or an unchecked row only a list holds (withheld).
   - **One box column works both ways:** unchecking a green row keeps it out of
     the written file, unchecking a blue row deletes it from the device. **Absence
@@ -165,6 +166,24 @@ this repository and do not copy its contents into files that are intended to be 
   after the first render and clamped to the screen. Not a fixed pixel size:
   the table's width is what `fit_columns` measured, so the slack has to scale
   with it.
+- Dark theme, decided this round: the window is **always dark** - no light
+  fallback and no system probe - in **Dracula's palette** (`#282a36` background,
+  `#44475a` panels and selection, `#f8f8f2` text; rows: stay `#8be9fd`, new
+  `#50fa7b`, out `#ff5555`), drawn by `edge_caching/theme.py` as its own
+  `theme_create(parent="clam")` plus `tk_setPalette` for the classic widgets
+  the file dialogs and menus are made of. **ttk everywhere**: the four buttons
+  and both labels left `tk.*` for this, so one theme covers the whole window
+  and the gated buttons grey out through the theme. Nothing is vendored: the
+  ready-made packs (the MIT `TKinterModernThemes` sun-valley the idea came
+  from, `ttkthemes`) bake their greys into ~74 per-state PNGs for six kinds
+  of widget, so this repository's no-extra-dependency rule wins and no attribution
+  line is owed. Measured on this Tk (**8.6**): its themes are
+  `clam/alt/default/classic`, all light; `wm attributes(appearance=...)`
+  exists only from Tk 9.0 and does nothing on X11; the ttk names
+  `Treeheading` and `Treecell` **draw nothing here** - the heading band is
+  the style class `Heading`, `Treeview -background` paints the rows and
+  `-fieldbackground` the empty space below them, which is where the
+  table's colours have to be set.
 - Every device mutation is gated: show the table and its counts, then apply only
   after confirmation.
 - The Edge 1050 exposes no mountable filesystem: every file operation goes through the

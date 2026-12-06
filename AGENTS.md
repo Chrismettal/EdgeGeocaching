@@ -251,11 +251,8 @@ this repository and do not copy its contents into files that are intended to be 
   worth remembering is that the file's 6 decimal degrees are already 3 semicircles
   of rounding (measured up to 5 against the unit's own records, ~2 cm), which is
   why a coordinate could never have carried the identity.
-- libmtp needs a UTF-8 locale on this host: the shell has `LANG=en_US.UTF-8` but
-  `LC_TIME=en_DE.UTF-8`, which does not exist there, so libmtp prints
-  "please switch your locale to an UTF-8 locale" and misbehaves. Run every libmtp call
-  with `LC_ALL=en_US.utf8` (installed; `C.utf8` also fine) from the process environment
-  only. Do not change the user's locale configuration.
+- libmtp reads the C library's locale, so the app fixes it for **its own process**
+  before libmtp initialises. Nothing in the user's locale configuration is touched.
 - libmtp 1.1.23 has no FIT filetype: its `LIBMTP_filetype_t` enum ends at
   `LIBMTP_FILETYPE_UNKNOWN = 44`, which is what `find_filetype` assigns to `.fit`.
   The Edge accepted the upload with that value, so filetype 44 works for sending;

@@ -18,9 +18,8 @@ Why this shape (all measured on the unit, see AGENTS.md):
   cached route is the one the KDE desktop's MTP service uses, and a cached
   device refuses ``LIBMTP_Get_Files_And_Folders`` outright with
   "tried to use LIBMTP_Get_Files_And_Folders on a cached device!".
-* libmtp needs a complete UTF-8 locale; the host's ``LC_TIME`` names a locale
-  that does not exist, so the locale is fixed for this process before libmtp
-  initialises. Nothing on the user's system is touched.
+* libmtp reads the C library's locale, so it is fixed for this process before
+  libmtp initialises. Nothing on the user's system is touched.
 * A KDE desktop service can hold the device; the app detects that and instructs
   - it never works around it silently and never closes the user's file manager.
 """

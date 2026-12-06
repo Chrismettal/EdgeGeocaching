@@ -416,7 +416,9 @@ this repository and do not copy its contents into files that are intended to be 
 - Git: the working branch is **`master`** - commit there directly, no feature branch
   needed. Do not rewrite its history: no rebase, no force-push, no amend once a
   commit is on `master`. Milestones get **annotated** tags; `FirstProto` marks the
-  first working prototype (the table-based GUI, verified on the unit).
+  first working prototype (the table-based GUI, verified on the unit). No tag is
+  created yet, decided this round: the milestone tag is held until a release is
+  cut, so do not re-create one from history.
   The history was squashed to one root commit **before the first push**, so nothing
   published predates it - do not squash or rewrite again. Every commit carries the
   co-author trailer `UR-025 <UR-025@binary-6.de>`, and this repository is public:

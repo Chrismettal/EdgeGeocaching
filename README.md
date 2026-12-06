@@ -13,18 +13,11 @@ Relies on the `Saved Locations` feature to commit downloaded pocket queries onto
 - The Edge plugged in with its USB cable
 - Your pocket query downloaded from geocaching.com as a `*.loc` file.
 
-Both pieces come from your package manager - nothing is installed with `pip`,
-and no Garmin SDK is needed:
-
-| System          | Command                                                             |
-| --------------- | ----------------------------------------------------------------- |
-| Debian / Ubuntu | `sudo apt install python3-tk libmtp9t64`                          |
-| Fedora / RHEL   | `sudo dnf install python3-tkinter libmtp`                         |
-| openSUSE        | `sudo zypper install python3-tk libmtp9`                           |
+| System          | Command                                                              |
+| --------------- | -------------------------------------------------------------------- |
+| Debian / Ubuntu | `sudo apt install python3-tk libmtp9t64`                             |
+| Fedora / RHEL   | `sudo dnf install python3-tkinter libmtp`                            |
 | Arch            | `sudo pacman -S python libmtp` (Arch's `python` already has tkinter) |
-
-Older Debian and Ubuntu releases call the library package `libmtp9`; the
-device rules the library needs come along with it on every one of these.
 
 ## How to run
 

@@ -38,6 +38,7 @@ import tempfile
 
 import tkinter as tk
 from tkinter import ttk
+from tkinter import font as tkfont
 from tkinter import filedialog, messagebox, scrolledtext
 
 from . import backups, sync
@@ -48,6 +49,27 @@ from .loc import LocError
 DEVICE_FILE = "Locations.fit"
 DEVICE_FOLDER = ("Garmin", "Locations")
 INBOX_FOLDER = ("Garmin", "NewFiles")
+
+#: Slack added to a measured column width: cell padding, plus the difference
+#: between the tk default font and whatever the ttk theme draws the cells in.
+COLUMN_PAD = 14
+
+# The route the Apply gate takes, in the user's words. It goes in the debug
+# box, not in the confirmation prompt: decided this round that the prompt is
+# one line, the sentence about what will be deleted, kept and added.
+APPLY_ROUTE = (
+    "This deletes GARMIN/Locations/Locations.fit on the Edge, then sends the "
+    "table's file to GARMIN/NewFiles/Locations.fit - measured on this unit the "
+    "inbox file merges, so the delete is what makes a red row disappear, and "
+    "that delete is checked before anything is sent. The file the unit holds "
+    "now is copied to the backup store first. Unplug the Edge afterwards: that "
+    "is when the device indexes the file.")
+RESTORE_ROUTE = (
+    "This deletes GARMIN/Locations/Locations.fit on the Edge and sends that "
+    "stored file in its place: a backup is a whole file, so a previous set of "
+    "saved locations comes back whole, never as an undo. What is on the unit "
+    "now is copied to the backup store first, and the Edge needs an unplug "
+    "afterwards. The table in this window is not involved.")
 
 
 class Controller:
@@ -296,22 +318,20 @@ class App:
         root.title("Edge Caching")
 
         # --- the table: one row per code, a box, three colours ----------
+        # column id, heading, text anchor. Widths are measured per render
+        # (see :meth:`fit_columns`): the tk Treeview has no autosize, and the
+        # fixed widths this table used to carry made every column unreadable.
+        self.columns = (("mark", "Keep", "center"), ("code", "Code", "w"),
+                        ("name", "Cache name", "w"), ("lat", "Lat", "w"),
+                        ("lon", "Lon", "w"), ("source", "From", "w"))
         frame = tk.Frame(root)
         frame.pack(side="top", fill="both", expand=True)
-        self.tree = ttk.Treeview(
-            frame, columns=("mark", "code", "name", "lat", "lon", "source"),
-            show="headings")
-        for column, heading, width, anchor in (
-            ("mark", "in file", 14, "center"),
-            ("code", "Code", 11, "w"),
-            ("name", "Cache name", 46, "w"),
-            ("lat", "Lat", 11, "w"),
-            ("lon", "Lon", 11, "w"),
-            ("source", "From", 24, "w"),
-        ):
+        self.tree = ttk.Treeview(frame, columns=[c for c, _, _ in self.columns],
+                                show="headings")
+        self.font = tkfont.nametofont("TkDefaultFont")
+        for column, heading, anchor in self.columns:
             self.tree.heading(column, text=heading)
-            self.tree.column(column, width=width, anchor=anchor,
-                             stretch=(column == "name"))
+            self.tree.column(column, stretch=False, anchor=anchor)
         self.tree.tag_configure("stay", foreground="#1035c4")   # blue
         self.tree.tag_configure("new", foreground="#0a6b12")    # green
         self.tree.tag_configure("out", foreground="#b30000")    # red
@@ -353,8 +373,26 @@ class App:
         for index, row in enumerate(self.c.table.rows):
             self.tree.insert("", "end", iid=f"r{index}",
                              values=row.values, tags=(row.state,))
+        self.fit_columns()
         self.status["text"] = (f"{self.c.prompt()}  |  {len(self.c.table.rows)} "
                               f"row(s)")
+
+    def fit_columns(self):
+        """Give every column the width of the widest string in it.
+
+        The tk Treeview has no autosize: it takes the widths it is given and
+        squeezes the columns when the window is smaller than that, which is how
+        this table became unreadable. Measuring the rows with the tree's own
+        font and setting the widths again is what makes the window wide enough
+        instead, so nothing is ever cut and no column is guesswork.
+        """
+
+        rows = [row.values for row in self.c.table.rows]
+        for index, (column, heading, _anchor) in enumerate(self.columns):
+            widest = self.font.measure(heading)
+            for values in rows:
+                widest = max(widest, self.font.measure(values[index]))
+            self.tree.column(column, width=widest + COLUMN_PAD)
 
     def on_click(self, event):
         """Toggle the row's box when the click lands in the box column."""
@@ -417,24 +455,12 @@ class App:
                           status="not applied")
                 return
             self.show(self.c.clear_inbox(), status="inbox cleared")
-        removed = self.c.removed()
-        detail = "\n".join([
-            self.c.prompt(),
-            "",
-            ("Rows in red the unit holds are deleted: "
-             + ", ".join(removed[:25])) if removed else
-            "No row the unit holds is unchecked, so nothing is deleted.",
-            "",
-            "This deletes GARMIN/Locations/Locations.fit on the Edge and then "
-            "sends the table's file to GARMIN/NewFiles/Locations.fit. Measured "
-            "on this unit the inbox file merges, so the delete is what makes the "
-            "red rows go away, and that delete is checked before anything is "
-            "sent. The file the unit holds now is copied to the backup store "
-            "first. Unplug the Edge afterwards: that is when it indexes the "
-            "file.",
-        ])
-        if not messagebox.askyesno("Apply this table to the Edge?", detail,
-                                  parent=self.root):
+        # the counts and the row list go to the debug box, not into the
+        # prompt: decided this round that the confirmation is one sentence,
+        # and the table above already shows which rows are red.
+        self.show("\n".join([self.c.table.describe(), APPLY_ROUTE]))
+        if not messagebox.askyesno("Apply this table to the Edge?",
+                                   self.c.prompt(), parent=self.root):
             self.show("not applied: confirmation declined", status="not applied")
             return
         try:
@@ -444,10 +470,9 @@ class App:
             self.show(str(error), status="apply refused")
             return
         self.show(
-            "Now unplug the Edge and plug it back in - that is when the device "
-            "indexes the file. Rows show their code as the Name and the cache "
-            "name as Comments, both measured on the unit. Anything you unchecked "
-            "can come back through the Restore backup button.")
+            "Rows show their code as the Name and the cache name as Comments, "
+            "both measured on the unit. Anything you unchecked can come back "
+            "through the Restore backup button.")
 
     def backups_shown(self):
         """Name the stored backups so the picker is not a guess."""
@@ -479,17 +504,11 @@ class App:
         except sync.SyncError as error:
             self.show(str(error), status="backup refused")
             return
-        detail = "\n".join([
-            f"{os.path.basename(path)}: {file.describe()}",
-            "",
-            "This deletes GARMIN/Locations/Locations.fit on the Edge and sends "
-            "that stored file in its place - the saved locations the unit held "
-            "when the backup was taken. What is on the unit now is copied to "
-            "the backup store first, and the Edge needs an unplug afterwards. "
-            "The table in this window is not involved.",
-        ])
-        if not messagebox.askyesno("Restore this backup on the Edge?", detail,
-                                   parent=self.root):
+        self.show(f"{os.path.basename(path)}: {file.describe()}\n{RESTORE_ROUTE}")
+        if not messagebox.askyesno(
+                "Restore this backup on the Edge?",
+                f"Write these {len(file.records)} saved locations to the Edge?",
+                parent=self.root):
             self.show("not restored: confirmation declined",
                       status="not restored")
             return

@@ -19,11 +19,25 @@ Relies on the `Saved Locations` feature to commit downloaded pocket queries onto
 | Fedora / RHEL   | `sudo dnf install python3-tkinter libmtp`                            |
 | Arch            | `sudo pacman -S python libmtp` (Arch's `python` already has tkinter) |
 
-## How to run
+## Usage
+
+1. Start the app with:
 
 ```sh
 python3 -m edge_caching
 ```
+
+2. Connect and read from the device with `Read from Edge`
+
+3. Use `Import List` to grab your new geocaches
+
+4. Use the `Keep` Column to select which caches to import, and which existing location to delete from the Edge
+
+5. Hit `Apply` to write the list to your Edge
+
+6. Unplug your device once done. The Edge will ingress the new fit file only after restarting into user mode from MTP mode.
+
+### UI
 
 | Button             | Function                                                                            |
 | ------------------ | ----------------------------------------------------------------------------------- |

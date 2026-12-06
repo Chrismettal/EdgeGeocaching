@@ -1,4 +1,4 @@
-"""The GUI: tkinter, a **table** of saved locations plus a small debug box.
+"""The GUI: tkinter, a **table** of saved locations plus one status line.
 
 The table is the plan: one row per geocache code (and one per foreign device
 record), a box per row, and three colours - blue stays, green goes in as new,
@@ -29,6 +29,10 @@ Why the shape is this way (measured facts and decisions, see ``AGENTS.md``):
 * After the push the run ends: the file was rendered, re-parsed and CRC-checked
   before it was sent, and the delete was verified in the same session. Nothing
   here re-reads the unit to confirm the boot took the file.
+* Reports are one line under the buttons, rewritten by the next action: the
+  debug box that held them is gone by decision, so no report is multi-line and
+  nothing the window says needs scrolling. Why the write takes the route it
+  does lives in ``doc/how-it-works.md``, not in the window.
 """
 
 from __future__ import annotations
@@ -39,7 +43,7 @@ import tempfile
 import tkinter as tk
 from tkinter import ttk
 from tkinter import font as tkfont
-from tkinter import filedialog, messagebox, scrolledtext
+from tkinter import filedialog, messagebox
 
 from . import backups, sync
 from .device import Device, DeviceError
@@ -53,23 +57,6 @@ INBOX_FOLDER = ("Garmin", "NewFiles")
 #: Slack added to a measured column width: cell padding, plus the difference
 #: between the tk default font and whatever the ttk theme draws the cells in.
 COLUMN_PAD = 14
-
-# The route the Apply gate takes, in the user's words. It goes in the debug
-# box, not in the confirmation prompt: decided this round that the prompt is
-# one line, the sentence about what will be deleted, kept and added.
-APPLY_ROUTE = (
-    "This deletes GARMIN/Locations/Locations.fit on the Edge, then sends the "
-    "table's file to GARMIN/NewFiles/Locations.fit - measured on this unit the "
-    "inbox file merges, so the delete is what makes a red row disappear, and "
-    "that delete is checked before anything is sent. The file the unit holds "
-    "now is copied to the backup store first. Unplug the Edge afterwards: that "
-    "is when the device indexes the file.")
-RESTORE_ROUTE = (
-    "This deletes GARMIN/Locations/Locations.fit on the Edge and sends that "
-    "stored file in its place: a backup is a whole file, so a previous set of "
-    "saved locations comes back whole, never as an undo. What is on the unit "
-    "now is copied to the backup store first, and the Edge needs an unplug "
-    "afterwards. The table in this window is not involved.")
 
 
 def _tmpfit(prefix: str) -> str:
@@ -104,7 +91,11 @@ class Controller:
         return line
 
     def set_device(self, file: LocationsFile):
-        """Rows for a device file this session read. Nothing is written."""
+        """Rows for a device file this session read. Nothing is written.
+
+        Returns the number of saved locations that file held, the number the
+        status line shows after a read.
+        """
 
         line = self.table.set_device(file)
         self.pending = None
@@ -147,14 +138,12 @@ class Controller:
             device.get_file(wanted[0]["item_id"], path)
         finally:
             device.close()
-        summary = self.set_device(LocationsFile.read(path))
-        inbox_note = (
-            "inbox " + "/".join(INBOX_FOLDER) + " is empty"
-            if not self.inbox else
-            "inbox holds: " + ", ".join(
-                f"{k['name']} ({k['filesize']} bytes)" for k in self.inbox))
-        return (f"{summary} | folder {locations['item_id']} object "
-                f"{wanted[0]['item_id']} | {inbox_note}")
+        rows = self.set_device(LocationsFile.read(path))
+        line = f"{rows} saved locations read from {self.device_name}"
+        if self.inbox:
+            line += (" | inbox holds: "
+                     + ", ".join(item["name"] for item in self.inbox))
+        return line
 
     def inbox_holds_saved_locations(self):
         """True when the inbox already carries a Locations.fit to be absorbed."""
@@ -192,11 +181,11 @@ class Controller:
         if sync.identical(result, self.device_file):
             raise sync.SyncError(
                 "already in sync: the file this table would write is the file "
-                "the unit holds, so no session opens on the device")
+                "the unit holds")
         path = _tmpfit("Locations-out-")
         result.save(path)
         self.pending = (result, path)
-        return path, result.describe()
+        return path
 
     @property
     def device_file(self) -> LocationsFile | None:
@@ -213,9 +202,9 @@ class Controller:
         refuses to push while the name is still there, because a silent failure
         would merge the new file into the records that were meant to die. The
         inbox is resolved after the delete, because ids shift when objects go
-        away, and its contents are read again after the send so the pane reports
-        what is really on the unit now. Both steps run in one session, closed
-        here: no session outlives the action that opened it.
+        away, and its contents are read again after the send so the status line
+        reports what is really on the unit now. Both steps run in one session,
+        closed here: no session outlives the action that opened it.
         """
 
         device = Device.connect()
@@ -235,22 +224,23 @@ class Controller:
 
     @staticmethod
     def _sent_note(removed: list, backup) -> str:
-        """The end of a write run: what was deleted, where the old file is.
+        """The end of a write run: the send, the delete, the old file's name.
 
-        By decision the run ends here: the file was rendered, re-parsed and
-        CRC-checked before it was sent, and the delete was verified in the same
-        session, so nothing re-reads the unit to confirm the boot took it.
+        Three facts on one line, because the status line is all the window
+        has: by decision the run ends here - the file was rendered, re-parsed
+        and CRC-checked before it was sent, and the delete was verified in the
+        same session, so nothing re-reads the unit to confirm the boot took it.
         """
 
-        return (
-            f"{'/'.join(INBOX_FOLDER)}/{DEVICE_FILE} sent; "
-            + (f"deleted object(s) {', '.join(map(str, removed))}"
-               if removed else "nothing to delete on the unit")
-            + ". "
-            + (f"the file the unit held is kept as {backup.name}"
-               if backup else
-               "no backup was taken: this session read no device file")
-            + ". Boot the Edge to index the file: unplug it and plug it back in.")
+        return ("sent"
+                + " | "
+                + (f"deleted object {'/'.join(map(str, removed))}"
+                   if removed else "nothing to delete on the unit")
+                + " | "
+                + (f"old file kept as {backup.name}"
+                   if backup else
+                   "no backup: this session read no device file")
+                + " | unplug the Edge to index the file")
 
     def apply(self):
         """Send the file this table describes: delete the unit's, then push.
@@ -268,8 +258,7 @@ class Controller:
         backup = self.backup_device_file()
         removed = self._delete_then_push(path)
         self.pending = None
-        return (f"the table's file ({os.path.getsize(path)} bytes): "
-                + self._sent_note(removed, backup))
+        return self._sent_note(removed, backup)
 
     def backup_device_file(self):
         """Copy the file this session read from the unit into the backup store.
@@ -306,16 +295,15 @@ class Controller:
         device at all.
         """
 
-        file = self.read_backup(path)
+        self.read_backup(path)  # refuses a stored file that does not add up
         backup = self.backup_device_file()
         removed = self._delete_then_push(path)
         self.pending = None
-        return (f"{len(file.records)} saved locations: "
-                + self._sent_note(removed, backup))
+        return self._sent_note(removed, backup)
 
 
 class App:
-    """The tkinter shell: the table, a small debug box under it, the buttons."""
+    """The tkinter shell: the table, the buttons, one status line."""
 
     def __init__(self, root, controller=None):
         self.c = controller or Controller()
@@ -348,24 +336,20 @@ class App:
         # the box column only: a click elsewhere on a row does nothing
         self.tree.bind("<Button-1>", self.on_click)
 
-        # --- the debug box: reports, never the plan ---------------------
-        self.pane = scrolledtext.ScrolledText(root, wrap="word", height=8,
-                                              width=90)
-        self.pane.pack(side="bottom", fill="x")
-
+        # --- the buttons: read the unit first, then the lists -------------
         buttons = tk.Frame(root)
         buttons.pack(side="bottom", fill="x")
         for text, command in (
-            ("Cache list", self.pick_list),
-            ("Read device", self.read_device),
+            ("Read from Edge", self.read_device),
+            ("Import List", self.pick_list),
             ("Apply", self.apply),
             ("Restore backup", self.restore_backup),
         ):
             tk.Button(buttons, text=text, command=command).pack(
                 side="left", padx=4, pady=4)
 
-        self.status = tk.Label(root, text="no rows yet: read the device or "
-                               "load a cache list", anchor="w")
+        self.status = tk.Label(root, text="no rows yet: read from the Edge or "
+                               "import a cache list", anchor="w")
         self.status.pack(side="bottom", fill="x")
         self.render_table()
 
@@ -407,38 +391,44 @@ class App:
         line = self.c.toggle(index)
         self.render_table()
         # the toggle line already carries the counts, so it needs no suffix
-        self.status["text"] = line
+        self.report(line)
 
-    def show(self, text, status=None):
-        self.pane.insert("end", text.rstrip() + "\n\n")
-        self.pane.see("end")
-        if status is not None:
-            self.status["text"] = status
+    def report(self, text: str) -> None:
+        """Write the one status line: the last thing that happened.
+
+        Whitespace is collapsed, so a report that arrives on several lines
+        lands as one: the debug box that used to keep a log of these is gone.
+        """
+
+        self.status["text"] = " ".join(text.split())
 
     # --- inputs ---------------------------------------------------------
 
     def pick_list(self):
         path = filedialog.askopenfilename(
-            title="Cache list (.loc)", filetypes=[("cache list", "*.loc")])
+            title="Import List (.loc)", filetypes=[("cache list", "*.loc")])
         if not path:
             return
         try:
-            self.show(self.c.load_cache_list(path), status="cache list loaded")
+            line = self.c.load_cache_list(path)
         except (LocError, OSError) as error:
-            self.show(str(error), status="cache list not read")
+            self.render_table()
+            self.report(f"list not imported: {error}")
+            return
         self.render_table()
+        self.report(line)
 
     def read_device(self):
         try:
-            summary = self.c.read_device()
+            line = self.c.read_device()
         except (sync.SyncError, FitError, DeviceError) as error:
             # the download and its parse are one action: a file that does not
-            # add up is reported in the box, not raised into the terminal
-            self.show(str(error), status="device not read")
+            # add up is reported on the status line, not raised into the
+            # terminal, and the run stops there
+            self.report(f"device not read: {error}")
             return
-        self.show(f"device: {self.c.device_name}\n{summary}",
-                  status="device read")
         self.render_table()
+        self.report(line)
 
     # --- apply ----------------------------------------------------------
 
@@ -446,9 +436,9 @@ class App:
         """Build and check the file, show the counts, then delete and push."""
 
         try:
-            path, summary = self.c.prepare()
+            path = self.c.prepare()
         except (sync.SyncError, FitError) as error:
-            self.show(str(error), status="nothing to apply")
+            self.report(f"apply refused: {error}")
             return
         if self.c.inbox_holds_saved_locations():
             if not messagebox.askyesno(
@@ -456,50 +446,36 @@ class App:
                     "GARMIN/NewFiles already holds a Locations.fit that has "
                     "not been absorbed yet. Delete it first? Nothing on the "
                     "device is touched until you say yes."):
-                self.show("left alone: the inbox still holds its own file",
-                          status="not applied")
+                self.report("not applied: the inbox still holds its own file")
                 return
-            self.show(self.c.clear_inbox(), status="inbox cleared")
-        # the counts and the row list go to the debug box, not into the
-        # prompt: decided this round that the confirmation is one sentence,
-        # and the table above already shows which rows are red.
-        self.show("\n".join([self.c.table.describe(), APPLY_ROUTE]))
+            self.report(self.c.clear_inbox())
+        # the confirmation stays one sentence: the table above already shows
+        # which rows are red, and the route the delete-then-push takes is
+        # written up in doc/how-it-works.md, not in this window.
         if not messagebox.askyesno("Apply this table to the Edge?",
                                    self.c.prompt(), parent=self.root):
-            self.show("not applied: confirmation declined", status="not applied")
+            self.report("not applied: confirmation declined")
             return
         try:
-            self.show(f"prepared locally: {path}\n{summary}")
-            self.show(self.c.apply(), status="sent, unplug to re-index")
+            self.report(f"prepared locally: {path}")
+            self.report(self.c.apply())
         except (sync.SyncError, DeviceError, FitError) as error:
-            self.show(str(error), status="apply refused")
+            self.report(f"apply refused: {error}")
             return
-        self.show(
-            "Rows show their code as the Name and the cache name as Comments, "
-            "both measured on the unit. Anything you unchecked can come back "
-            "through the Restore backup button.")
-
-    def backups_shown(self):
-        """Name the stored backups so the picker is not a guess."""
-
-        stored = backups.listing()
-        if not stored:
-            self.show("no backups yet: Apply keeps the file the unit held "
-                      "before it, the newest 10 of them",
-                      status="nothing to restore")
-            return stored
-        self.show("backups on this machine, newest first:\n"
-                  + "\n".join(f"  {path.name}" for path in stored))
-        return stored
 
     def restore_backup(self):
-        """Pick one stored file, confirm, then send it back to the unit."""
+        """Pick one stored file, confirm, then send it back to the unit.
 
-        stored = self.backups_shown()
-        if not stored:
+        The picker opens in the backup store, so the stored names are not
+        recited first: one status line says when there is nothing to restore.
+        """
+
+        if not backups.listing():
+            self.report("nothing to restore: Apply keeps the file the unit "
+                        "held before it, the newest 10 of them")
             return
         path = filedialog.askopenfilename(
-            title="Restore backup - pick a file",
+            title="Restore backup (.fit)",
             initialdir=str(backups.directory()),
             filetypes=[("saved locations", "*.fit")])
         if not path:
@@ -507,35 +483,32 @@ class App:
         try:
             file = self.c.read_backup(path)
         except sync.SyncError as error:
-            self.show(str(error), status="backup refused")
+            self.report(f"backup refused: {error}")
             return
-        self.show(f"{os.path.basename(path)}: {file.describe()}\n{RESTORE_ROUTE}")
         if not messagebox.askyesno(
                 "Restore this backup on the Edge?",
                 f"Write these {len(file.records)} saved locations to the Edge?",
                 parent=self.root):
-            self.show("not restored: confirmation declined",
-                      status="not restored")
+            self.report("not restored: confirmation declined")
             return
         try:
-            self.show(self.c.restore(path), status="sent, unplug to re-index")
+            self.report(self.c.restore(path))
         except (sync.SyncError, DeviceError, FitError) as error:
-            self.show(str(error), status="restore refused")
-            return
+            self.report(f"restore refused: {error}")
 
 
 def main(cache_list=None):
-    """Launch the pane, with one cache list loaded into the table when given."""
+    """Launch the window, with one cache list imported when a file was given."""
 
     controller = Controller()
-    notes = []
+    note = ""
     if cache_list:
         try:
-            notes.append(controller.load_cache_list(cache_list))
+            note = controller.load_cache_list(cache_list)
         except LocError as error:
-            notes.append(str(error))
+            note = str(error)
     root = tk.Tk()
     app = App(root, controller)
-    if notes:
-        app.show("\n".join(notes))
+    if note:
+        app.report(note)
     root.mainloop()

@@ -381,14 +381,3 @@ class LocationsFile:
         with open(path, "wb") as handle:
             handle.write(self.render_with(self.records))
         return path
-
-    def describe(self) -> str:
-        """Counts, plus the data block this object would write now."""
-
-        block = (len(self.prefix) + len(self.suffix)
-                 + sum(len(record.raw) for record in self.records))
-        return (
-            f"profile {self.header['profile_version']:.3f}, data block {block} "
-            f"bytes, {len(self.records)} saved location(s)"
-            + (f"; problems: {'; '.join(self.problems)}" if self.problems else "")
-        )

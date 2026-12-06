@@ -118,7 +118,8 @@ this repository and do not copy its contents into files that are intended to be 
   **Comments** (measured: cache names with umlauts and all).
 - Table UI, decided this round: the plan textbox is replaced by an **interactive
   table** - one row per geocache code, the unit's rows and the loaded lists' rows
-  in the same place - with a **small debug box** below it holding reports only.
+  in the same place - with a **line of status** below the buttons holding the
+  reports (a debug box kept a log there; it is gone, see the GUI bullet below).
   - Colours: a record that **stays** is blue, a record **going in as new** is
     green, and a red row is **out of the file** - either an unchecked row the
     unit holds (a deletion) or an unchecked row only a list holds (withheld).
@@ -132,6 +133,22 @@ this repository and do not copy its contents into files that are intended to be 
     in the row, and the row names the file its values came from.
   - Apply says: **"This will delete x, keep y, and add z locations to your
     device"**, with unchecked loaded rows called out as withheld.
+- GUI, decided the round after the table: four buttons, left to right - **Read
+  from Edge**, **Import List**, **Apply**, **Restore backup** - and those names
+  are used everywhere the old wording appeared: the file-dialog titles
+  (`Import List (.loc)`), the status line, `README.md` and `doc/`. The debug
+  box is **removed**: reports - the device read, an imported list, the
+  pseudo-codes, every refusal and error, the note after a send - go to the
+  **status line only**, one line rewritten by the next action, so no report is
+  multi-line and nothing needs scrolling. The delete-then-push route text is
+  **not in the code** (no `APPLY_ROUTE`/`RESTORE_ROUTE` constants): that
+  explanation lives in `doc/how-it-works.md`, and the window says nothing about
+  it. `sync.Table.set_device` returns the record count the status line shows
+  after a read; `sync.Table.describe` and `fit.LocationsFile.describe` are gone
+  with the box. Every report is **short enough to fit that one line**: the note
+  closing a write run reads `sent | deleted object 344 | old file kept as
+  <backup name> | unplug the Edge to index the file`, and a refusal is one
+  sentence (`apply refused: already in sync: ...`).
 - Every device mutation is gated: show the table and its counts, then apply only
   after confirmation.
 - The Edge 1050 exposes no mountable filesystem: every file operation goes through the

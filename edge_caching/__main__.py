@@ -15,7 +15,7 @@ from .gui import main
 def cli(argv=None):
     parser = argparse.ArgumentParser(
         prog="edge-caching",
-        description="Helper to put geocaching pocket queries on Garmin Edge")
+        description="Helper to put geocaching cache lists (.loc) on a Garmin Edge")
     parser.add_argument(
         "--cache-list", metavar="LOC",
         help="cache list (.loc) to load at start-up")

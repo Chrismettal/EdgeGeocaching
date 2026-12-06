@@ -16,13 +16,13 @@ Relies on the `Saved Locations` feature to commit downloaded pocket queries onto
 ## How to run
 
 ```sh
-python3 -m edge_caching"
+python3 -m edge_caching
 ```
 
 | Button             | Function                                                                            |
 | ------------------ | ----------------------------------------------------------------------------------- |
-| **Read device**    | Read in all locations currently saved on Edge                                       |
-| **Cache list**     | File picker to load `.loc` files from geocaching.com (Your downloaded pocked query) |
+| **Read from Edge** | Read in all locations currently saved on Edge                                       |
+| **Import List**    | File picker to load `.loc` files from geocaching.com (Your downloaded pocket query) |
 | **Apply**          | Writes the entire table to the device                                               |
 | **Restore backup** | Restores a previously stored backup if something fucked up                          |
 

@@ -18,8 +18,8 @@ pocket query. One `<waypoint>` per cache:
   and ignored, so today a multi or mystery cache goes in at its declared point.
 
 A `.gpx` file is refused - its root element is not `<loc>`. A waypoint whose
-id is a parking or reference pseudo-code (`PKxxxxx`, `R0xxxxx`) is reported
-under the table and is never a row, and a list that contains no geocache code
+id is a parking or reference pseudo-code (`PKxxxxx`, `R0xxxxx`) is named on
+the status line and is never a row, and a list that contains no geocache code
 at all is refused before any plan exists.
 
 ## Identity: the geocache code, nothing else
@@ -75,9 +75,12 @@ have said yes. Apply asks one question, in one sentence:
 
 > This will delete x, keep y, and add z locations to your device
 
-with the withheld rows called out. The per-row list of what will be deleted,
-and the write route, are printed in the debug box under the table rather than
-in the question.
+with the withheld rows called out. The window shows no per-row list of what
+will be deleted and says nothing about the write route: the table shows which
+rows are red, and the route is written up in this section and in
+[`device-mtp-notes.md`](device-mtp-notes.md). What the app last did - a read,
+an imported list, a refusal - is the one line under the buttons, replaced by
+the next action.
 
 ## Run refused rather than run
 

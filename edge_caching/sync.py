@@ -77,7 +77,7 @@ class Row:
 
 
 class Table:
-    """The pane's state: the device's rows, the loaded lists' rows, one box each."""
+    """The table's state: the device's rows, the loaded lists' rows, one box each."""
 
     def __init__(self):
         self.rows: list[Row] = []
@@ -93,6 +93,8 @@ class Table:
         their values and their boxes, and a code in both files becomes one row.
         A device row whose object is no longer on the unit goes away, because
         the unit is the authority for that half and nothing else can re-add it.
+        Returns how many saved locations the file held, the number the
+        status line shows after a read.
         """
 
         if file.problems:
@@ -120,7 +122,7 @@ class Table:
                 description=record.description, source="device",
                 device=record))
             by_key[key] = self.rows[-1]
-        return file.describe()
+        return len(file.records)
 
     def add_list(self, path: str) -> str:
         """Append one ``.loc`` list: rows it names, values it states.
@@ -192,23 +194,6 @@ class Table:
             text += (f" ({withheld} loaded row(s) unchecked, so not written)")
         return text
 
-    def describe(self) -> str:
-        """A short report for the debug box: counts, then the rows that are
-        not simply staying."""
-
-        add, keep, drop, withheld = self.counts()
-        lines = [self.prompt(),
-                 f"rows {len(self.rows)}, foreign "
-                 f"{sum(1 for row in self.rows if row.code is None)}"]
-        for row in self.rows:
-            if row.state == "out" or row.code is None:
-                lines.append(f"   {row.state:<4} {row.key}  {row.label}"
-                             f"  (from {row.source})")
-        if self.other:
-            lines.append("   no GC code, never a row: "
-                         + ", ".join(code for code, _name in self.other))
-        return "\n".join(lines)
-
     # --- the file the table describes -------------------------------------
 
     def build(self) -> LocationsFile:
@@ -226,14 +211,13 @@ class Table:
         device = self.device_file
         if device is None:
             raise SyncError(
-                "the device has not been read in this session, so there is no "
-                "file to rewrite and no record to copy a new one from")
+                "the device has not been read in this session: there is nothing "
+                "to rewrite")
         included = [row for row in self.rows if row.include]
         if len(included) > CAPACITY:
             raise SyncError(
-                f"the table holds {len(included)} saved locations: the app refuses "
-                f"above {CAPACITY}, the cap in force, and does not probe the "
-                "device's real limit")
+                f"the table holds {len(included)} saved locations and the app "
+                f"stops above {CAPACITY}")
         template = device.records[0] if device.records else None
         if template is None and any(row.device is None for row in included):
             raise SyncError(

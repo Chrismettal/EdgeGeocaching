@@ -389,6 +389,30 @@ this repository and do not copy its contents into files that are intended to be 
   data in the Ahr valley, far from where the user lives.
 - Licensing: GNU GPLv3 only (`LICENSE`). No Creative Commons license, no storefront references
   in this repo.
+- Docs layout, decided this round: `README.md` is written for a reader who does
+  not code - what to install, the four buttons, what Apply does, where to look
+  next. The professional detail lives in `doc/how-it-works.md` (input format,
+  table rules, refusals), `doc/fit-format.md` (the saved-locations file and the
+  writing rules), `doc/device-mtp-notes.md` (what was measured on the unit over
+  MTP) and `doc/development.md` (environment, a device run, deferred work). The
+  README carries no "Known limits" section, no TODO list and no promise of
+  unimplemented behaviour: deferred work is recorded in `doc/development.md` and
+  here. Neither the README nor `doc/` mentions the reference directory or
+  `EDGE_CACHING_REFERENCE` - that stays an agent note in this file only.
+- Diagrams, decided: `doc/design-diagram.svg` and `doc/sync-flow.svg`, authored
+  in draw.io and committed as **SVG only** - the export embeds the diagram in
+  the SVG's `content` attribute, so the file re-opens in draw.io and no sidecar
+  source is kept. The README carries no image: the diagrams are doc reference,
+  and the flow one is a sketch, not a finished flowchart. Export recipe that
+  works: every label `html=0` with **no** `whiteSpace=wrap`, plus
+  `--embed-diagram --theme dark`. With `html=1` every label comes out as an
+  embedded raster PNG plus draw.io's "Text is not SVG - cannot display" banner,
+  and the default adaptive theme writes `light-dark()` colours that flip the
+  label colour against the dark card. Box widths are measured against the
+  widest label with the font fontconfig resolves `Helvetica` to.
+- `CONTRIBUTING.md` states the device gate in the current sync model's terms
+  (the table and its Keep box), not the old pocket-query wording: nothing may
+  delete a saved location just because the loaded list omits it.
 - Git: the working branch is **`master`** - commit there directly, no feature branch
   needed. Do not rewrite its history: no rebase, no force-push, no amend once a
   commit is on `master`. Milestones get **annotated** tags; `FirstProto` marks the

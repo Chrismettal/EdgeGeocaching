@@ -1,0 +1,102 @@
+# Development notes
+
+The decision record is [`../AGENTS.md`](../AGENTS.md): what was measured, what
+was chosen and what is deliberately left open. This file is the practical side:
+environment, a device run, the artifacts a run leaves, and the work deferred by
+decision.
+
+## Environment
+
+* Python 3.11 or newer (developed on 3.14) with tkinter; the GUI is part of
+  the app from the first round, not a later layer, and a richer toolkit than
+  `tkinter`/`ttk` is expected later, not now.
+* libmtp as a **system** library (1.1.23 on the host everything was measured
+  with), reached through `ctypes`. No Python packages are needed at runtime,
+  and no Garmin SDK is used or shipped - see
+  [fit-format.md](fit-format.md) for the licensing rule.
+* The Edge plugged into this machine with its USB cable, in MTP mode. If a
+  KDE MTP service is holding the unit, the app says so and tells you what to
+  do: it never stops anything for you.
+
+Windows support is deferred for this round; the device layer keeps its code
+portable beyond the Linux transport, but nothing else is written for Windows.
+
+## Running it, and what is deliberately not there
+
+```sh
+python3 -m edge_caching --cache-list "/path/my caches.loc"
+```
+
+`--cache-list` only preloads the file. There is **no headless apply**: the
+plan-and-confirm step lives in the GUI, because every device mutation is
+gated by a human looking at the table.
+
+## No test suite this round
+
+Decided: nothing is automated against the app. The loop is verified by hand in
+the GUI against the unit until it is right, and the suite that comes later
+orchestrates the GUI and the device in one loop. `tests/` holds only
+`tests/fixtures/Ahrtalbahn.loc`, the public sample cache list this repository
+ships with, which is what the headless experiments during development read.
+
+Nothing that is committed may reveal the near-home pocket query, and no
+`.fit` dump is ever tracked: device dumps live in `_gitignored/device-run/`
+and are read by hand. `_gitignored/` scratch directories are created locally
+as needed and stay ignored.
+
+## A device run
+
+Build order, still the rule: a **read-only device run comes first** - plug the
+Edge in, list `GARMIN/Locations/`, download the device's own saved-locations
+file, record what it actually contains - and only then is code written against
+those measurements. Every layout, folder id and error code in
+[device-mtp-notes.md](device-mtp-notes.md) came from such a run.
+
+Artifacts a run leaves behind, all readable without touching the device:
+
+* the candidate file the run wrote, kept under a temporary `.fit` name;
+* the file the unit held before Apply, in the backup store
+  `~/.local/share/edge-caching` (or `$XDG_DATA_HOME`/edge-caching), at most 10
+  kept, named `2026-12-06-1510-before-20caches.fit` so the picker sorts by time;
+* the device dumps under `_gitignored/device-run/`.
+
+## The diagrams in `doc/`
+
+`design-diagram.svg` and `sync-flow.svg` are draw.io exports, and the only
+file kept per diagram: the export carries the diagram in the SVG's
+`content` attribute, so it re-opens in draw.io and renders as-is. They are
+kept in `doc` as reference, not put in front of a user in the README, and
+the flow one is a sketch rather than a finished flowchart.
+
+To export without the file turning into a pile of raster images, the recipe
+that worked:
+
+```sh
+drawio --export --embed-diagram --theme dark --format svg \
+    --output diagram.svg diagram.drawio
+```
+
+* every label carries `html=0` and **no** `whiteSpace=wrap`: that is the one
+  combination that exports as native `<text>`; `html=1` produced 21 embedded
+  PNGs and draw.io's "Text is not SVG - cannot display" banner;
+* `--theme dark` fixes the palette instead of emitting draw.io's adaptive
+  `light-dark()` values, which would flip label colour against the dark card;
+* box widths were measured against the widest label with the font fontconfig
+  resolves `Helvetica` to, so nothing overflows.
+
+## Deferred by decision, not open bugs
+
+* **Only traditional caches** are handled: the list's `<type>` is read and
+  ignored, so a multi or mystery cache is pushed at its declared point under
+  the plain geocache code. Their sub-locations need their own naming rule
+  (`-1`/`-2` per location, `-S` for a solved mystery point) and a plan that
+  reports them instead of pushing one point silently.
+* **Parking and reference points**, and the `-wpts.gpx` companion file, are
+  out of the app since the input format reversed to `.loc`.
+* A richer GUI than tkinter, and a headless apply gate for whenever a test
+  genuinely needs one.
+* The capacity ceiling: **100 saved locations is the cap in force**, not a
+  measured device limit. Do not raise it without a measurement, and never
+  describe 100 as the device's limit.
+* `CHANGELOG.md` stays empty until a release is cut; until then the record is
+  the commit messages, this `doc/` folder and `AGENTS.md`.

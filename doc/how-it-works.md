@@ -1,0 +1,130 @@
+# How the app works
+
+Written for someone using the app, not editing it. The design decisions behind
+each rule are recorded in [`../AGENTS.md`](../AGENTS.md); the measured device
+behaviour they rest on is in [`device-mtp-notes.md`](device-mtp-notes.md) and
+[`fit-format.md`](fit-format.md).
+
+## Input: a `.loc` cache list
+
+The app reads the `.loc` list you download from geocaching.com, not the `.gpx`
+pocket query. One `<waypoint>` per cache:
+
+* the **geocache code** is the `id` attribute of `<name>`;
+* the **cache name** is that element's text (CDATA, with a trailing newline that
+  is stripped);
+* the **point** is `<coord lat="…" lon="…">`, decimal degrees;
+* `<type>`, `<link>`, `<difficulty>`, `<terrain>` and `<container>` are read
+  and ignored, so today a multi or mystery cache goes in at its declared point.
+
+A `.gpx` file is refused - its root element is not `<loc>`. A waypoint whose
+id is a parking or reference pseudo-code (`PKxxxxx`, `R0xxxxx`) is reported
+under the table and is never a row, and a list that contains no geocache code
+at all is refused before any plan exists.
+
+## Identity: the geocache code, nothing else
+
+Each saved location on the unit is matched by its code and by nothing else:
+not the display name, not the coordinates. The code is stored as the record's
+**Name** field (`GC8W5EP`), so matching reads the identity straight out of the
+device's own bytes. Coordinates are never compared - the file's 6-decimal
+degrees are already off the unit's own records by up to 5 semicircles (~2 cm),
+so they could not have carried an identity anyway.
+
+A code that is both on the unit and in your list is **rewritten from the list**:
+Name, latitude, longitude and Comment all come from the file. That is why
+re-pushing a list you already pushed is not "already in sync": the values are
+replaced even when they look the same.
+
+The full `<cache name> by <uploader>` string is written into the record's
+Description, which the Edge shows as the entry's **Comments**. It is a 50-byte
+field, so long names are cut at the field's edge and never in the middle of a
+character. The map icon is not touched: the value the device writes for
+itself is kept, because the other values draw symbols the map reserves
+(an elephant, an airport).
+
+## The table, and the one box that works both ways
+
+The window is a table, one row per geocache code, plus one row per device
+record that carries no code (your own points, put there some other way):
+
+| Colour | Meaning |
+| --- | --- |
+| blue | stays on the device |
+| green | goes in as new |
+| red | out of the file: a deletion, or a withheld row |
+
+The first column is **Keep**, and one click in it moves either way:
+
+* uncheck a **blue** row - that saved location is deleted from the unit;
+* uncheck a **green** row - that cache is never written.
+
+Being absent from a loaded list deletes nothing. That is the point of the
+table: a short list cannot quietly drop the saved locations you already have.
+
+You may load several lists in one session; they accumulate into one table and
+one desired state. Where two lists carry the same code, the list you loaded
+last wins, and the row's **From** column says which file its values came
+from. Rows show the code, cache name, latitude, longitude and source file;
+the column widths are measured against their content on every redraw.
+
+## Confirmation, and what Apply says
+
+Nothing is written to the device until the table has been looked at and you
+have said yes. Apply asks one question, in one sentence:
+
+> This will delete x, keep y, and add z locations to your device
+
+with the withheld rows called out. The per-row list of what will be deleted,
+and the write route, are printed in the debug box under the table rather than
+in the question.
+
+## Run refused rather than run
+
+* **Already in sync.** If the file this table would write is byte-identical to
+  the file the unit holds, Apply says so and opens no session on the device:
+  it would still delete the unit's file and cost you an unplug for no effect.
+* **Capacity.** Above **100** checked rows the app refuses and says so. 100
+  is a decision, not a measured device limit - see `../AGENTS.md` before
+  changing it.
+* **A file that does not add up.** A device file whose length, header CRC or
+  trailer does not check out is refused before a plan is built. The candidate
+  file is rendered, re-parsed and CRC-checked again before it is offered.
+* **No geocache code in the list**, and the pseudo-codes above.
+
+## Apply, and the unplug that finishes it
+
+See [the flow diagram](sync-flow.svg) for the shape; the three steps are:
+
+1. delete `GARMIN/Locations/Locations.fit` on the unit, and verify the folder
+   no longer holds that name before anything is sent;
+2. send the table's file as `GARMIN/NewFiles/Locations.fit`, the inbox the
+   unit accepts;
+3. unplug the Edge: the device indexes the inbox file at that boot.
+
+The delete comes first because the inbox file **merges** into what is on the
+unit: without the delete, leaving a record out of the file would remove nothing
+and a red row would survive. That route was verified end to end on the unit -
+after an Apply the saved-locations screen showed exactly the new list.
+
+The app never reconnects to the unit on its own, and nothing watches or
+re-reads it on a timer: reading the unit seconds after a replug has crashed
+the Edge. One explicit session per button press. After the push the run simply
+ends - the file sent is the file that was checked before sending, and the
+device is not read back to confirm the boot.
+
+## Backups
+
+Before Apply replaces anything, the whole `Locations.fit` the unit held is
+copied to the app's own store, `~/.local/share/edge-caching` (or
+`$XDG_DATA_HOME`/edge-caching if that is set):
+
+```text
+2026-12-06-1510-before-20caches.fit
+```
+
+The names sort by time, at most 10 are kept and the oldest is dropped; only
+names this app wrote are ever deleted. **Restore backup** sends a stored file
+back through the same delete-then-push route, verbatim: a backup is a whole
+file, so a previous set of saved locations comes back whole, never as an
+undo. Restoring backs up what is on the unit first.

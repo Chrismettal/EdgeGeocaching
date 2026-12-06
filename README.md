@@ -32,14 +32,8 @@ python3 -m edge_caching
 | **Apply**          | Writes the entire table to the device                                               |
 | **Restore backup** | Restores a previously stored backup if something fucked up                          |
 
-**Import List**, **Apply** and **Restore backup** stay greyed out until
-**Read from Edge** has been used. The right end of the button row shows
-`Connected` or `Not connected - Read required`, and after a send it reads
-`List sent, unplug Edge` with every button off until you unplug the Edge.
-
-The window is dark: it is drawn in the Dracula colour scheme, with a
-**cyan** row staying on the device, a **green** one going in as new and a
-**red** one leaving the file or being withheld from it.
+**Import List**, **Apply** and **Restore backup** stay greyed out until **Read from Edge** has been used.
+The right end of the button row shows `Connected` or `Not connected - Read required`, and after a send it reads `List sent, unplug Edge` with every button off until you unplug the Edge.
 
 ## Output
 

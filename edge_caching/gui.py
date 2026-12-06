@@ -80,9 +80,11 @@ COLUMN_PAD = 14
 LINK_ON = "Connected"
 LINK_OFF = "Not connected - Read required"
 LINK_SENT = "List sent, unplug Edge"
+LINK_READING = "Connecting.."
 
 #: Each label text comes with the colour that means it (see ``theme``).
-LINK_STYLE = {LINK_OFF: "off", LINK_ON: "on", LINK_SENT: "sent"}
+LINK_STYLE = {LINK_OFF: "off", LINK_ON: "on", LINK_SENT: "sent",
+              LINK_READING: "reading"}
 
 
 def _tmpfit(prefix: str) -> str:
@@ -451,10 +453,22 @@ class App:
         self.report(line)
 
     def set_link(self, text: str) -> None:
-        """Put one of the three texts on the label, with its colour."""
+        """Put one of the four texts on the label, with its colour."""
 
         self.link.configure(text=text,
                             style=theme.LINK_STYLES[LINK_STYLE[text]])
+
+    def set_connecting(self) -> None:
+        """The read is on its way: the label says so, the buttons stay put.
+
+        tkinter freezes for the length of an MTP session (one session per
+        button press, no threads - see ``AGENTS.md``), so this is the state the
+        window is in while the unit is being read, and ``read_device`` repaints
+        before the session opens, otherwise the word would arrive too late.
+        """
+
+        self.set_link(LINK_READING)
+        self.root.update_idletasks()
 
     def set_connected(self, connected: bool) -> None:
         """Hand over the three greyed-out buttons, or take them back.
@@ -506,12 +520,14 @@ class App:
         self.report(line)
 
     def read_device(self):
+        self.set_connecting()
         try:
             line = self.c.read_device()
         except (sync.SyncError, FitError, DeviceError) as error:
             # the download and its parse are one action: a file that does not
             # add up is reported on the status line, not raised into the
             # terminal, and the run stops there
+            self.set_connected(False)
             self.report(f"device not read: {error}")
             return
         self.set_connected(True)

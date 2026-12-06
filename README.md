@@ -52,7 +52,8 @@ python3 -m edge_caching
 | **Restore backup** | Restores a previously stored backup if something fucked up                          |
 
 **Import List**, **Apply** and **Restore backup** stay greyed out until **Read from Edge** has been used.
-The right end of the button row shows `Connected` or `Not connected - Read required`, and after a send it reads `List sent, unplug Edge` with every button off until you unplug the Edge.
+The right end of the button row shows `Connected` or `Not connected - Read required`,
+reads `Connecting..` while a read is running, and after a send it reads `List sent, unplug Edge` with every button off until you unplug the Edge.
 
 ## Output
 

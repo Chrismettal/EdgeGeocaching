@@ -157,10 +157,15 @@ this repository and do not copy its contents into files that are intended to be 
   `Not connected - Read required`, `Connected`, and after a send `List sent,
   unplug Edge` with **every** button disabled, the read button with them,
   because re-reading the unit before its boot has indexed the sent file is
-  the replug hazard measured above. `App.set_connected` and `App.set_sent`
-  are the only writers of the three texts (`LINK_OFF`, `LINK_ON`,
-  `LINK_SENT`), and a `.loc` given on the command line still loads before
-  any read: the gate is on the button, not on the table.
+  the replug hazard measured above. `App.set_connected`, `App.set_sent` and
+  `App.set_connecting` are the only writers of the four texts (`LINK_OFF`,
+  `LINK_ON`, `LINK_SENT`, `LINK_READING` = `Connecting..`, amber like the sent
+  state): pressing **Read from Edge** puts `Connecting..` on the label
+  **before the session opens**, with `root.update_idletasks()` first, because
+  tkinter freezes for the length of an MTP session and the word would else
+  arrive only when the read is over; a failed read takes the label back to
+  `LINK_OFF` with the buttons, and a `.loc` given on the command line still
+  loads before any read: the gate is on the button, not on the table.
 - Window size, decided this round: it opens at **three times** the size its
   own content asks for (`3 * winfo_reqwidth`, `3 * winfo_reqheight`), measured
   after the first render and clamped to the screen. Not a fixed pixel size:

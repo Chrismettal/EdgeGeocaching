@@ -25,13 +25,13 @@ ACCENT = "#bd93f9"      #: purple: focus ring, selection
 CYAN = "#8be9fd"        #: a row that stays
 GREEN = "#50fa7b"       #: a row going in as new
 RED = "#ff5555"         #: a row out of the file
-AMBER = "#ffb86c"       #: the state after a send
+AMBER = "#ffb86c"       #: the state after a send, and while a read is running
 
 THEME = "dracula"
 
 #: Styles for the connection label: the state is the colour, too.
 LINK_STYLES = {"on": "LinkOn.TLabel", "off": "LinkOff.TLabel",
-               "sent": "LinkSent.TLabel"}
+               "sent": "LinkSent.TLabel", "reading": "LinkReading.TLabel"}
 
 
 def apply(root, style: ttk.Style | None = None) -> ttk.Style:
@@ -61,7 +61,8 @@ def apply(root, style: ttk.Style | None = None) -> ttk.Style:
 
     style.configure("TFrame", background=BG)
     style.configure("TLabel", background=BG, foreground=TEXT)
-    for state, colour in (("on", GREEN), ("off", RED), ("sent", AMBER)):
+    for state, colour in (("on", GREEN), ("off", RED), ("sent", AMBER),
+                          ("reading", AMBER)):
         style.configure(LINK_STYLES[state], background=BG, foreground=colour)
 
     # A flat button that sinks when pressed; a disabled one drops to the

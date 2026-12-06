@@ -5,19 +5,22 @@ working here, including subagents.
 
 ## What this repository is
 
-The implementation of **Edge Caching**: a Python GUI app that takes pocket query files
-downloaded from geocaching.com and reconciles them against the saved locations stored on a
-Garmin Edge 1050, connected directly over USB (MTP). No Garmin Express, no local state file
-or database - the desired state is the pocket query, the current state is what is on the device.
+The implementation of **Edge Caching**: a Python GUI app that takes a Groundspeak
+`.loc` cache list downloaded from geocaching.com and reconciles it against the saved
+locations stored on a Garmin Edge 1050, connected directly over USB (MTP). No Garmin
+Express, no local state file or database - the desired state is the cache list,
+the current state is what is on the device.
 
 ## The reference directory (authoritative)
 
-The path is machine-specific, so it is not written in this file. Resolve it from the environment:
+The path is machine-specific, so it is not written in this file. Set it in your
+own shell before working here:
 
-    EDGE_CACHING_REFERENCE      # set in the shell, or in .env.local (gitignored, see .env.example)
+    EDGE_CACHING_REFERENCE=/absolute/path/to/Edge Caching   # this machine only
 
-Copy `.env.example` to `.env.local` and set that variable to the absolute path of the reference
-directory on this machine. Everything below means "inside `$EDGE_CACHING_REFERENCE`".
+Everything below means "inside `$EDGE_CACHING_REFERENCE`". Nothing in this
+repository reads that variable - no code, no config file, no test looks it up
+- it exists for the agent alone, and its value never enters a published file.
 
 That directory is outside the repository. It holds the spec, the research behind it, the
 decision record, sample input files, and everything that is personal about the environment
@@ -34,12 +37,14 @@ this repository and do not copy its contents into files that are intended to be 
 3. `background/` and `background/research/` are research and options that were **not**
    chosen. Use them for context and for the later stages (Connect IQ app, live geocaching,
    API keys). Never implement from `background/` as if it were the spec.
-4. `Example Query/` holds real pocket query samples. Tests read them from there, in place.
-   Use them to understand the input format; treat them as test fixtures only, and do not
-   publish their contents from this repository without an explicit decision to do so - the
-   GPX carries third-party descriptions, hints and log entries. The reference directory
-   may sit on a network mount: sanity-check a fixture before parsing it and skip cleanly
-   when it is missing or short.
+4. `Example Query/` holds real pocket query samples: `.gpx`, `-wpts.gpx` and the
+   `.loc` lists. `Ahrtalbahn.loc` among them is the list this repository also
+   ships as `tests/fixtures/Ahrtalbahn.loc`; the rest are for understanding the
+   input format only. Do not publish their contents without an explicit decision
+   - the GPX carries third-party descriptions, hints and log entries, and the
+   near-home lists say where the user lives. The reference directory
+   may sit on a network mount: sanity-check a file before reading it, and
+   treat a missing one as normal, not as something to fix.
 
 5. `scripts/` holds draft helper scripts written in the reference workspace. Real code lives
    in this repository; do not treat the drafts as final.

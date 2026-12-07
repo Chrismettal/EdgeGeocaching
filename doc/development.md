@@ -65,15 +65,17 @@ Why it stops there:
   it, `kdialog`/`zenity` inside it for the dialogs, and the device node's
   permissions come from the host's udev rules either way; `XDG_DATA_HOME` also
   moves, so the backup store would sit in `~/.var/app/...`. Costs, no gain.
-* **How it is installed by its author:** `pip install --user` is refused by
-  Arch, whose Python is marked externally managed (PEP 668), so the command
-  in `README.md` carries `--break-system-packages`. Measured with
-  `PYTHONUSERBASE` pointing at a scratch folder, such an install puts
+* **How it is installed by its author:** Arch refuses `pip install --user`
+  (externally managed, PEP 668), so on this machine the command needs
+  `--break-system-packages`. The app has no dependencies, so no system package
+  is replaced, and `README.md` deliberately states the plain
+  `pip install --user .` alone. Measured with `PYTHONUSERBASE` pointed at a
+  scratch folder (nothing went near the home directory), such an install puts
   `bin/edge-caching`, `share/applications/edge-caching.desktop` and the icons
   in `share/icons/hicolor/...` under that base - the launcher file and its
-  icon need no manual copy. (`pipx` would work as a command installer, but it
-  keeps the data files inside `~/.local/pipx/venvs/<name>/share/...`, so the
-  entry would have to be copied by hand; not used.)
+  icon need no manual copy. (`pipx` would install the command but keeps the
+  data files inside `~/.local/pipx/venvs/<name>/share/...`, where no desktop
+  launcher looks; not used.)
 * pip itself warns the script folder is not on PATH, and the desktop session's
   PATH has no `~/.local/bin` (measured: `/etc/profile` appends only
   `/usr/local/bin`, the personal PATH edits live in `.bashrc`), so the

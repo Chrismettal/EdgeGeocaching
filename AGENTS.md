@@ -484,8 +484,10 @@ this repository and do not copy its contents into files that are intended to be 
 - Licensing: GNU GPLv3 only (`LICENSE`). No Creative Commons license, no storefront references
   in this repo.
 - Docs layout, decided this round: `README.md` is written for a reader who does
-  not code - what to install, the four buttons, what Apply does, where to look
-  next. The professional detail lives in `doc/how-it-works.md` (input format,
+  not code - what to install (**one command, no caveats**: Arch's
+  externally-managed Python, the `--break-system-packages` flag and the
+  start-menu file locations belong in `doc/development.md`, not here), the four
+  buttons, what Apply does, where to look next. The professional detail lives in `doc/how-it-works.md` (input format,
   table rules, refusals), `doc/fit-format.md` (the saved-locations file and the
   writing rules), `doc/device-mtp-notes.md` (what was measured on the unit over
   MTP) and `doc/development.md` (environment, a device run, deferred work). The

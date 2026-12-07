@@ -58,23 +58,8 @@ reads `Connecting..` while a read is running, and after a send it reads `List se
 ## Install
 
 ```sh
-python3 -m pip install --user --break-system-packages .
+pip install --user .
 ```
-
-Arch marks its Python "externally managed", so the flag is needed; everything
-this app needs is Python's own standard library, so nothing else is installed
-and no system package is replaced. That command puts the app in
-`~/.local/bin/edge-caching` and its start-menu entry, with the icon, in
-`~/.local/share/` by itself, where KDE's application launcher reads it:
-
-```sh
-update-desktop-database ~/.local/share/applications
-sed -i "s|^Exec=edge-caching|Exec=$HOME/.local/bin/edge-caching|" \
-    ~/.local/share/applications/edge-caching.desktop
-```
-
-The second command is only needed because a desktop session's PATH does not
-include `~/.local/bin`; without it the entry shows up but does not start.
 
 ## Output
 

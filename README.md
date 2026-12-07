@@ -57,32 +57,24 @@ reads `Connecting..` while a read is running, and after a send it reads `List se
 
 ## Install
 
-The commands below assume Arch's own Python, which refuses a plain
-`pip install --user` ("externally managed environment"), so the app goes in
-through `pipx`:
-
 ```sh
-pipx install .
+python3 -m pip install --user --break-system-packages .
 ```
 
-That puts `edge-caching` in `~/.local/bin` - run it from there, or add that
-folder to your PATH.
-
-To get it into your desktop's application menu, install the launcher file
-and the icon it points at:
+Arch marks its Python "externally managed", so the flag is needed; everything
+this app needs is Python's own standard library, so nothing else is installed
+and no system package is replaced. That command puts the app in
+`~/.local/bin/edge-caching` and its start-menu entry, with the icon, in
+`~/.local/share/` by itself, where KDE's application launcher reads it:
 
 ```sh
-install -Dm644 share/applications/edge-caching.desktop -t ~/.local/share/applications
-install -Dm644 share/icons/hicolor/scalable/apps/edge-caching.svg \
-               ~/.local/share/icons/hicolor/scalable/apps/edge-caching.svg
-install -Dm644 share/icons/hicolor/48x48/apps/edge-caching.png \
-               ~/.local/share/icons/hicolor/48x48/apps/edge-caching.png
 update-desktop-database ~/.local/share/applications
+sed -i "s|^Exec=edge-caching|Exec=$HOME/.local/bin/edge-caching|" \
+    ~/.local/share/applications/edge-caching.desktop
 ```
 
-The desktop session's PATH does not include `~/.local/bin`, so in *your copy*
-of the launcher file replace `Exec=edge-caching` with the full path
-`~/.local/bin/edge-caching`; the file in this repository stays generic.
+The second command is only needed because a desktop session's PATH does not
+include `~/.local/bin`; without it the entry shows up but does not start.
 
 ## Output
 

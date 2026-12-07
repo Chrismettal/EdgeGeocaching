@@ -515,14 +515,22 @@ this repository and do not copy its contents into files that are intended to be 
   `<prefix>/share/applications` and `<prefix>/share/icons/...`, which is where
   the launcher reads (`~/.local/share/applications` for a user install;
   `update-desktop-database` is installed here, `gio launch` exists). **A
-  `pip install --user` is refused on this host**: Arch's Python is marked
-  externally managed (PEP 668), so the route is `pipx install .`, and pipx keeps
-  data files inside `~/.local/pipx/venvs/<name>/share/...`, so the launcher file
-  and icon are copied by the commands in `README.md`. The desktop session's
-  PATH has no `~/.local/bin` (measured: `/etc/profile` appends only
-  `/usr/local/bin`, personal PATH edits are in `.bashrc`), so the **user's
-  copy** of the launcher file gets an absolute `Exec=` while the tracked one
-  stays `Exec=edge-caching` - no machine path is ever committed. **No PyPI**:
+  `pip install --user` is refused by Arch** - its Python is marked
+  externally managed (PEP 668) - so the decided install is
+  `python3 -m pip install --user --break-system-packages .`, the user's own
+  call ("I know what I'm doing": the app has no dependencies, so no system
+  package is replaced). Measured with `PYTHONUSERBASE` set to a scratch folder
+  so nothing touched the home directory: such an install writes
+  `bin/edge-caching`, `share/applications/edge-caching.desktop` and
+  `share/icons/hicolor/...` under that base, so **the launcher file and its
+  icon need no manual copy** - only `update-desktop-database` and the
+  `Exec=` line. (`pipx` was rejected: it keeps data files inside
+  `~/.local/pipx/venvs/<name>/share/...`, where no launcher looks.) The
+  desktop session's PATH has no `~/.local/bin` (measured: `/etc/profile`
+  appends only `/usr/local/bin`, personal PATH edits are in `.bashrc`, and pip
+  warns about the script folder itself), so the **installed copy** of the
+  launcher file gets an absolute `Exec=` while the tracked one stays
+  `Exec=edge-caching` - no machine path is ever committed. **No PyPI**:
   publishing would fire the release-cut rules at once (version, annotated tag,
   first `CHANGELOG.md` entry) for a tool whose only user is its author. **No
   Flatpak**: flatpak can grant USB (`--device=usb` since 1.15.11, plus a per

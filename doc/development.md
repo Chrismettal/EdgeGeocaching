@@ -65,16 +65,21 @@ Why it stops there:
   it, `kdialog`/`zenity` inside it for the dialogs, and the device node's
   permissions come from the host's udev rules either way; `XDG_DATA_HOME` also
   moves, so the backup store would sit in `~/.var/app/...`. Costs, no gain.
-* A **`pip install --user`** is refused on Arch: its Python is marked
-  externally managed (PEP 668), so the route is `pipx install .`, which keeps
-  the data files inside `~/.local/pipx/venvs/edge-caching/share/...` - not
-  where a desktop launcher looks. Hence `README.md` copies the launcher file
-  and the icon into `~/.local/share/{applications,icons}` itself.
-* The desktop session's PATH has no `~/.local/bin` (measured: `/etc/profile`
-  appends only `/usr/local/bin`, the personal PATH edits live in `.bashrc`),
-  so the user's own copy of the launcher file gets the absolute path in
-  `Exec=`; the file tracked here keeps the generic `Exec=edge-caching`, which
-  is what a system install would need.
+* **How it is installed by its author:** `pip install --user` is refused by
+  Arch, whose Python is marked externally managed (PEP 668), so the command
+  in `README.md` carries `--break-system-packages`. Measured with
+  `PYTHONUSERBASE` pointing at a scratch folder, such an install puts
+  `bin/edge-caching`, `share/applications/edge-caching.desktop` and the icons
+  in `share/icons/hicolor/...` under that base - the launcher file and its
+  icon need no manual copy. (`pipx` would work as a command installer, but it
+  keeps the data files inside `~/.local/pipx/venvs/<name>/share/...`, so the
+  entry would have to be copied by hand; not used.)
+* pip itself warns the script folder is not on PATH, and the desktop session's
+  PATH has no `~/.local/bin` (measured: `/etc/profile` appends only
+  `/usr/local/bin`, the personal PATH edits live in `.bashrc`), so the
+  launcher file **in its installed copy** gets the absolute path in `Exec=`;
+  the file tracked here keeps the generic `Exec=edge-caching`, which is what
+  a system install would need. No machine path is ever committed.
 
 ## No test suite this round
 

@@ -399,17 +399,19 @@ class App:
         self.start_big(root)
 
     def start_big(self, root) -> None:
-        """Start the window at three times the size its content asks for.
+        """Start the window at one and a half times its content width and three
+        times its content height.
 
         Measured after the first render: the tree's requested width is the sum
-        of the widths ``fit_columns`` just gave the columns, so tripling it leaves
-        the table roomy instead of squeezed. Clamped to the screen, because three
-        times a long table is taller than some displays.
+        of the widths ``fit_columns`` just gave the columns, so the multipliers
+        leave the table roomy instead of squeezed - the width gets only 1.5 of
+        them, because three times a wide table on a wide screen is more than the
+        eye wants to cross. Clamped to the screen.
         """
 
         root.update_idletasks()
         root.geometry("{}x{}".format(
-            min(3 * root.winfo_reqwidth(), root.winfo_screenwidth()),
+            min(int(1.5 * root.winfo_reqwidth()), root.winfo_screenwidth()),
             min(3 * root.winfo_reqheight(), root.winfo_screenheight())))
 
     def render_table(self):

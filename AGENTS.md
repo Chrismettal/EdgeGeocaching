@@ -168,11 +168,16 @@ this repository and do not copy its contents into files that are intended to be 
   arrive only when the read is over; a failed read takes the label back to
   `LINK_OFF` with the buttons, and a `.loc` given on the command line still
   loads before any read: the gate is on the button, not on the table.
-- Window size, decided this round: it opens at **three times** the size its
-  own content asks for (`3 * winfo_reqwidth`, `3 * winfo_reqheight`), measured
-  after the first render and clamped to the screen. Not a fixed pixel size:
-  the table's width is what `fit_columns` measured, so the slack has to scale
-  with it.
+- Window size, decided this round: it opens at **one and a half times** its
+  content **width** and **three times** its content height (`1.5 * winfo_reqwidth`,
+  `3 * winfo_reqheight`), measured after the first render and clamped to the
+  screen. Not a fixed pixel size: the table's width is what `fit_columns`
+  measured, so the slack has to scale with it. The width multiplier was cut from
+  3 to 1.5 at the user's request - the 663x287-asked run had opened 1989x861 on
+  a 3440-wide screen, too much to cross with the eye. Where the window lands is
+  **left to the window manager**: `geometry` carries no `+x+y`, and that is what
+  put it bottom right on this desktop. Adding a centred offset is a one-line
+  change to that call if it ever bothers the user enough.
 - Dark theme, decided this round: the window is **always dark** - no light
   fallback and no system probe - in **Dracula's palette** (`#282a36` background,
   `#44475a` panels and selection, `#f8f8f2` text; rows: stay `#8be9fd`, new

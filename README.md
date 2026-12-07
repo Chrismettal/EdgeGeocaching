@@ -2,6 +2,7 @@
 
 Helper GUI to manage Geocaches on Garmin Edge devices.
 Relies on the `Saved Locations` feature to commit downloaded pocket queries onto your Edge.
+Super ugly, vibecoded, and mostly shared to 
 
 [![License: GPLv3](https://img.shields.io/badge/license-GPLv3-red?style=flat-square)](https://www.gnu.org/licenses/gpl-3.0.html)
 [![Donations: Coffee](https://img.shields.io/badge/donations-Coffee-brown?style=flat-square)](https://github.com/Chrismettal#donations)
@@ -19,18 +20,15 @@ Relies on the `Saved Locations` feature to commit downloaded pocket queries onto
 | Fedora / RHEL   | `sudo dnf install python3-tkinter libmtp`                            |
 | Arch            | `sudo pacman -S python libmtp` (Arch's `python` already has tkinter) |
 
-Optional, for nicer dialogs: the app asks the desktop's own dialog tool for its
-file pickers and its yes/no questions - `kdialog` on KDE, `zenity` on GNOME,
-`sudo apt install kdialog` / `sudo dnf install kdialog` / `sudo pacman -S kdialog`.
-Without either one, the app still works and uses tkinter's own dialogs.
+## Installation
+
+```sh
+pip install --user .
+```
 
 ## Usage
 
-1. Start the app with:
-
-```sh
-python3 -m edge_caching
-```
+1. Start the app with, should be installed as edge-caching with a `.desktop` file deployed. Alternatively `edge-caching` in terminal.
 
 2. Connect and read from the device with `Read from Edge`
 
@@ -52,19 +50,15 @@ python3 -m edge_caching
 | **Restore backup** | Restores a previously stored backup if something fucked up                          |
 
 **Import List**, **Apply** and **Restore backup** stay greyed out until **Read from Edge** has been used.
-The right end of the button row shows `Connected` or `Not connected - Read required`,
-reads `Connecting..` while a read is running, and after a send it reads `List sent, unplug Edge` with every button off until you unplug the Edge.
-
-## Install
-
-```sh
-pip install --user .
-```
 
 ## Output
 
 - Each cache becomes one saved location named by its **geocache code** (`GC8W5EP`)
 - The cache name and its uploader go in the comment field (Visible in the location's details)
+
+## AI Usage
+
+This project was mostly done using `Qwen 3.8-Flash-Next` running through `Strata` locally. I've allowed the clanker to list itself as a co-author for their commits.
 
 ## Donations
 

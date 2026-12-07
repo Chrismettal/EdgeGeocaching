@@ -508,20 +508,22 @@ class App:
         self.start_big(root)
 
     def start_big(self, root) -> None:
-        """Start the window at one and a half times its content width and three
-        times its content height.
+        """Start the window at one and a half times its content width and twice
+        its content height.
 
         Measured after the first render: the tree's requested width is the sum
         of the widths ``fit_columns`` just gave the columns, so the multipliers
         leave the table roomy instead of squeezed - the width gets only 1.5 of
         them, because three times a wide table on a wide screen is more than the
-        eye wants to cross. Clamped to the screen.
+        eye wants to cross, and the height gets only 2 for the same reason: three
+        times the few rows this window usually holds is mostly empty
+        ``-fieldbackground``. Clamped to the screen.
         """
 
         root.update_idletasks()
         root.geometry("{}x{}".format(
             min(int(1.5 * root.winfo_reqwidth()), root.winfo_screenwidth()),
-            min(3 * root.winfo_reqheight(), root.winfo_screenheight())))
+            min(2 * root.winfo_reqheight(), root.winfo_screenheight())))
 
     def render_table(self):
         """Redraw the table from the rows: the box, the colours, the counts."""

@@ -216,12 +216,15 @@ this repository and do not copy its contents into files that are intended to be 
   for the button and `device unplugged: table cleared, ...` for the poll, the
   one difference between the two routes.
 - Window size, decided this round: it opens at **one and a half times** its
-  content **width** and **three times** its content height (`1.5 * winfo_reqwidth`,
-  `3 * winfo_reqheight`), measured after the first render and clamped to the
+  content **width** and **two times** its content height (`1.5 * winfo_reqwidth`,
+  `2 * winfo_reqheight`), measured after the first render and clamped to the
   screen. Not a fixed pixel size: the table's width is what `fit_columns`
-  measured, so the slack has to scale with it. The width multiplier was cut from
-  3 to 1.5 at the user's request - the 663x287-asked run had opened 1989x861 on
-  a 3440-wide screen, too much to cross with the eye. Where the window lands is
+  measured, so the slack has to scale with it. Both multipliers were cut from
+  3 at the user's request - the width to 1.5 because the 663x287-asked run had
+  opened 1989x861 on a 3440-wide screen, too much to cross with the eye, and the
+  height to 2 a later round for the same reason in the other direction: three
+  times the handful of rows this window usually holds is mostly empty
+  `-fieldbackground`. Where the window lands is
   **left to the window manager**: `geometry` carries no `+x+y`, and that is what
   put it bottom right on this desktop. Adding a centred offset is a one-line
   change to that call if it ever bothers the user enough.

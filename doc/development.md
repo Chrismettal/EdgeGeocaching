@@ -87,9 +87,10 @@ Why it stops there:
 
 Decided: nothing is automated against the app. The loop is verified by hand in
 the GUI against the unit until it is right, and the suite that comes later
-orchestrates the GUI and the device in one loop. `tests/` holds only
-`tests/fixtures/Ahrtalbahn.loc`, the public sample cache list this repository
-ships with, which is what the headless experiments during development read.
+orchestrates the GUI and the device in one loop. `tests/` is gone entirely,
+fixture included: no sample cache list is tracked any more, so the file a
+headless experiment or a device run needs is copied in by hand and stays
+untracked: `.gitignore` keeps `*.loc`, `*.gpx` and `*.fit` out of the tree.
 
 Nothing that is committed may reveal the near-home pocket query, and no
 `.fit` dump is ever tracked: device dumps live in `_gitignored/device-run/`

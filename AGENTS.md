@@ -38,9 +38,11 @@ this repository and do not copy its contents into files that are intended to be 
    chosen. Use them for context and for the later stages (Connect IQ app, live geocaching,
    API keys). Never implement from `background/` as if it were the spec.
 4. `Example Query/` holds real pocket query samples: `.gpx`, `-wpts.gpx` and the
-   `.loc` lists. `Ahrtalbahn.loc` among them is the list this repository also
-   ships as `tests/fixtures/Ahrtalbahn.loc`; the rest are for understanding the
-   input format only. Do not publish their contents without an explicit decision
+   `.loc` lists. `Ahrtalbahn.loc` among them is the list this repository used to
+   ship as `tests/fixtures/Ahrtalbahn.loc`; that fixture is **gone with the test
+   suite** (see the No test suite bullet), so nothing here ships a cache list and
+   the reference directory's copies are for understanding the input format only.
+   Do not publish their contents without an explicit decision
    - the GPX carries third-party descriptions, hints and log entries, and the
    near-home lists say where the user lives. The reference directory
    may sit on a network mount: sanity-check a file before reading it, and
@@ -471,16 +473,20 @@ this repository and do not copy its contents into files that are intended to be 
   old suites are gone from this repository's history - see the squash note under
   Git. Nothing that is committed may reveal the near-home pocket query, and no
   `.fit` device dump is ever tracked: they live under `_gitignored/device-run/`
-  and are read only by hand.
+  and are read only by hand. **`tests/` is deleted with the suite, decided this
+  round** - its only content was the `Ahrtalbahn.loc` fixture, and the sample
+  a run needs is copied in by hand instead - so `.gitignore` no longer carries
+  the `!tests/fixtures/*.loc` exception.
 - Files written to the device are only indexed when the device is unplugged. Plan the write
   loop around that.
 - Repo hygiene: no hardware leftovers. No KiCad/FreeCAD/PlatformIO rules, no PCB or 3D-print
   directories, no kit or storefront badges. `_gitignored/` scratch directories are created
   locally as needed and ignored. Nothing personally identifiable about this user's
   environment is ever tracked, in a file or in a commit message: no near-home cache
-  names, no near-home pocket-query filename, no device dump, no machine path. The
-  committed sample list is `tests/fixtures/Ahrtalbahn.loc` - public geocaching.com
-  data in the Ahr valley, far from where the user lives.
+  names, no near-home pocket-query filename, no device dump, no machine path. **No
+  cache list is tracked at all** - the `Ahrtalbahn.loc` fixture went with the
+  removed suite (see the No test suite bullet) - so a public sample list is
+  something to add and decide, never something to assume exists.
 - Licensing: GNU GPLv3 only (`LICENSE`). No Creative Commons license, no storefront references
   in this repo.
 - Docs layout, decided this round: `README.md` is written for a reader who does

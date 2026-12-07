@@ -128,12 +128,19 @@ this repository and do not copy its contents into files that are intended to be 
     unit holds (a deletion) or an unchecked row only a list holds (withheld).
   - **A clicked row keeps its colour**, decided this round: the treeview's
     own selection state must never paint a row, because the hue is the row's
-    meaning. `App.on_click` calls `selection_clear()` before anything else
-    (so even a click outside the box column drops the highlight), and
-    `theme.apply` maps the Treeview's selected `fieldbackground`,
-    `background` and `foreground` to the ordinary row colours instead of
-    clam's selection tint - the `EDGE` that used to sit in that mapping is
-    what read as a pale band across the line the user clicked.
+    meaning. The fix is the tree being built **`selectmode="none"`** in
+    `gui.py`: measured on this Tk, that option leaves `selection()` empty after
+    a click on a row (the default `extended` puts the clicked row in it), so
+    no selected state can paint anything. The two routes tried first do **not**
+    work and are gone: a `style.map("Treeview", ...)` for `selected` did not
+    remove the tint (commit `88987f8`, whose status line the user rejected),
+    and `App.on_click` calling `selection_clear()` runs **before** Tk's class
+    binding `ttk::treeview::Press`, which does the selecting afterwards - see
+    `/usr/lib/tk8.6/ttk/treeview.tcl`: `select.choose.none` only moves the
+    focus. `theme.py` therefore carries **no** selected-state mapping, and says
+    so in a comment, so the real fix cannot be hidden behind a dead one; the
+    `EDGE` value that used to sit in that mapping is what read as a pale band
+    across the line the user clicked.
   - **One box column works both ways:** unchecking a green row keeps it out of
     the written file, unchecking a blue row deletes it from the device. **Absence
     from a loaded list no longer deletes anything**, which is the point of the

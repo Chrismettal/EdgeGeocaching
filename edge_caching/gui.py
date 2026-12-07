@@ -354,8 +354,16 @@ class App:
                         ("lon", "Lon", "w"), ("source", "From", "w"))
         frame = ttk.Frame(root)
         frame.pack(side="top", fill="both", expand=True)
+        # selectmode="none" is the one thing that keeps a clicked row its own
+        # colour: with it Tk's own treeview bindings only set focus, never a
+        # selection, so the selected state can never paint a row (measured
+        # under a private Xvfb: selection() comes back empty, where the default
+        # selectmode puts the clicked row in it). A style mapping for
+        # "selected" does not do this, and clearing the selection from a
+        # widget binding does not either - ttk::treeview::Press selects after
+        # the widget's own binding has run.
         self.tree = ttk.Treeview(frame, columns=[c for c, _, _ in self.columns],
-                                show="headings")
+                                show="headings", selectmode="none")
         self.font = tkfont.nametofont("TkDefaultFont")
         for column, heading, anchor in self.columns:
             self.tree.heading(column, text=heading)
@@ -484,16 +492,12 @@ class App:
             self.tree.column(column, width=width)
 
     def on_click(self, event):
-        """Drop the treeview's own selection, then toggle if it was the box.
+        """Toggle the row's box when the click lands in the box column.
 
-        A Treeview selects whatever row it is clicked on and paints that state
-        with its own colours, and in this table the colour of a row IS the
-        meaning (stay, new, out): a click must not repaint it. Clearing the
-        selection is what keeps the row's text colour that of its tag, the
-        style mapping in ``theme.py`` being the second half of the same rule.
+        The row under the cursor keeps its own colour because the tree was
+        built ``selectmode="none"`` - see the note where the tree is created.
         """
 
-        self.tree.selection_clear()
         row_id = self.tree.identify_row(event.y)
         if not row_id or self.tree.identify_column(event.x) != "#1":
             return

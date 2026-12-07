@@ -84,15 +84,10 @@ def apply(root, style: ttk.Style | None = None) -> ttk.Style:
     # measured inert on this Tk (8.6), so the heading band goes on Heading.
     style.configure("Treeview", background=BG, fieldbackground=BG,
                     foreground=TEXT, rowheight=22, borderwidth=0)
-    # A clicked row is never drawn as selected. In this table the colour of a
-    # row IS its meaning (stay, new, out), so the selected state carries the
-    # row's own dark background instead of a tint - clam's selection colour,
-    # and the EDGE value that used to sit here, both read as a pale band over
-    # the row - and gui.py clears the selection on every click, which is what
-    # keeps the row's text colour that of its tag rather than this mapping.
-    style.map("Treeview", fieldbackground=[("selected", BG)],
-              background=[("selected", BG)],
-              foreground=[("selected", TEXT)])
+    # No selected-state mapping here on purpose: a row of this table is never
+    # selected at all (the tree is built selectmode="none", see gui.py), and
+    # measuring on this Tk showed the mapping below does not remove the tint
+    # a selection brings - so keeping it would only hide the real fix.
     style.configure("Heading", background=SURFACE, foreground=TEXT,
                     borderwidth=0)
 

@@ -102,7 +102,10 @@ the status line, never as an error.
   to `Not connected - Read required` and only **Read from Edge** is live again,
   which is exactly the state a fresh start leaves - nothing this session
   remembered is kept, so the next read cannot stack onto the table that was just
-  sent. A read that fails
+  sent. **Clear** is the manual way to the same state: it is never greyed out,
+  not even in `List sent, unplug Edge`, asks no confirmation, and opens nothing
+  on the device - it only empties the window, and in the sent state it stops
+  the wait for the unplug too. A read that fails
   takes the buttons and the label back to `Not connected - Read required`.
 * **Already in sync.** If the file this table would write is byte-identical to
   the file the unit holds, Apply says so and opens no session on the device:

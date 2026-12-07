@@ -56,6 +56,7 @@ If you don't want to install you can also just run `python3 -m edge_caching` in 
 | **Import List**    | File picker to load `.loc` files from geocaching.com (Your downloaded pocket query) |
 | **Apply**          | Writes the entire table to the device                                               |
 | **Restore backup** | Restores a previously stored backup if something fucked up                          |
+| **Clear**          | Wipes the table and the session state back to a fresh start. The Edge is untouched  |
 
 **Import List**, **Apply** and **Restore backup** stay greyed out until **Read from Edge** has been used.
 

@@ -136,10 +136,11 @@ this repository and do not copy its contents into files that are intended to be 
     in the row, and the row names the file its values came from.
   - Apply says: **"This will delete x, keep y, and add z locations to your
     device"**, with unchecked loaded rows called out as withheld.
-- GUI, decided the round after the table: four buttons, left to right - **Read
-  from Edge**, **Import List**, **Apply**, **Restore backup** - and those names
-  are used everywhere the old wording appeared: the file-dialog titles
-  (`Import List (.loc)`), the status line, `README.md` and `doc/`. The debug
+- GUI, decided the round after the table: five buttons, left to right - **Read
+  from Edge**, **Import List**, **Apply**, **Restore backup**, **Clear** - and
+  those names are used everywhere the old wording appeared: the file-dialog
+  titles (`Import List (.loc)`), the status line, `README.md` and `doc/`. The
+  debug
   box is **removed**: reports - the device read, an imported list, the
   pseudo-codes, every refusal and error, the note after a send - go to the
   **status line only**, one line rewritten by the next action, so no report is
@@ -159,7 +160,9 @@ this repository and do not copy its contents into files that are intended to be 
   `Not connected - Read required`, `Connected`, and after a send `List sent,
   unplug Edge` with **every** button disabled, the read button with them,
   because re-reading the unit before its boot has indexed the sent file is
-  the replug hazard measured above. `App.set_connected`, `App.set_sent` and
+  the replug hazard measured above - **Clear is the exception** (see the Unplug
+  reset bullet): it opens no session, so it stays clickable in that state.
+  `App.set_connected`, `App.set_sent` and
   `App.set_connecting` are the only writers of the four texts (`LINK_OFF`,
   `LINK_ON`, `LINK_SENT`, `LINK_READING` = `Connecting..`, amber like the sent
   state): pressing **Read from Edge** puts `Connecting..` on the label
@@ -170,7 +173,7 @@ this repository and do not copy its contents into files that are intended to be 
   loads before any read: the gate is on the button, not on the table.
 - Unplug reset, decided this round: while the label reads `List sent, unplug
   Edge`, the app waits for the Edge to leave the bus and then forgets everything
-  it knew - `App.reset_after_send` replaces the `Controller` and its `Table`
+  it knew - `App.reset_session` replaces the `Controller` and its `Table`
   wholesale (rows, device name, inbox listing, prepared file, and any list imported
   in this session), re-renders the empty table, puts the label back to `LINK_OFF`
   with the three gated buttons grey and only **Read from Edge** live, exactly
@@ -185,6 +188,18 @@ this repository and do not copy its contents into files that are intended to be 
   string - the bus is looked at, not merely counted. A bus check that raises
   never resets on a guess: watching stops and the line reads
   `unplug not detected: ...`.
+- Clear button, decided this round: the fifth button, right of **Restore
+  backup**, runs the same `App.reset_session` the unplug poll ends in -
+  **no confirmation dialog**, because nothing on the device is touched and the
+  wipe is of the window's own memory. It is kept out of `App.buttons` on
+  purpose, so `set_sent` never greys it and it is not in `gated` either:
+  clickable from the first render, through the read-gated states, through
+  `List sent, unplug Edge`. Pressing it in the sent state also **cancels the
+  poll** - `reset_session` clears `self.sent` first, which is what `check_bus`
+  tests before re-arming - so the manual route and the detected one cannot
+  stack. The status line reads `cleared: table empty, read from the Edge again`
+  for the button and `device unplugged: table cleared, ...` for the poll, the
+  one difference between the two routes.
 - Window size, decided this round: it opens at **one and a half times** its
   content **width** and **three times** its content height (`1.5 * winfo_reqwidth`,
   `3 * winfo_reqheight`), measured after the first render and clamped to the

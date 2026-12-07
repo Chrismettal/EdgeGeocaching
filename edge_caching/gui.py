@@ -398,8 +398,15 @@ class App:
                 self.gated.append(button)
             else:
                 # the one button that is live before a read: what the window
-                # re-enables when the sent state ends (reset_after_send)
+                # re-enables when the sent state ends (reset_session)
                 self.read_button = button
+        # Clear is kept out of self.buttons on purpose: set_sent greys that
+        # list, and clearing touches no device, so it stays clickable even
+        # while the label reads `List sent, unplug Edge` - the manual twin of
+        # the unplug reset, no confirmation asked
+        self.clear_button = ttk.Button(buttons, text="Clear",
+                                       command=self.reset_session)
+        self.clear_button.pack(side="left", padx=4, pady=4)
         self.link = ttk.Label(buttons)
         self.set_link(LINK_OFF)
         self.link.pack(side="right", padx=8, pady=4)
@@ -562,26 +569,29 @@ class App:
         if present:
             self.root.after(UNPLUG_POLL_MS, self.check_bus)
             return
-        self.reset_after_send()
+        self.reset_session("device unplugged: table cleared, read from the "
+                           "Edge again")
 
-    def reset_after_send(self) -> None:
-        """The cable is empty: back to the state a fresh start leaves.
+    def reset_session(self, line: str = "cleared: table empty, read from the "
+                      "Edge again") -> None:
+        """Forget the session: the manual Clear, and what the unplug poll ends in.
 
         A new ``Controller`` is the point - its table, the device name, the
         inbox listing and any prepared file go, so the next read cannot concat
         itself onto what this session remembered. The label returns to
         ``LINK_OFF`` with the three gated buttons grey and the read button
-        live, which is exactly the gate a restart shows. Nothing on the unit
-        or in the backup store is touched: this is the window forgetting,
-        nothing more.
+        live, which is exactly the gate a restart shows; Clear itself is never
+        greyed, so this is reachable from any state, the sent one included,
+        where it also stops the poll below. Nothing on the unit or in the backup
+        store is touched: this is the window forgetting, nothing more.
         """
 
-        self.sent = False
+        self.sent = False  # check_bus stops re-arming: the reset cancels the poll
         self.c = Controller()
         self.render_table()
         self.set_connected(False)
         self.read_button.state(["!disabled"])
-        self.report("device unplugged: table cleared, read from the Edge again")
+        self.report(line)
 
     def report(self, text: str) -> None:
         """Write the one status line: the last thing that happened.

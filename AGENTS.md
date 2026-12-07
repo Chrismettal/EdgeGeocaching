@@ -126,6 +126,14 @@ this repository and do not copy its contents into files that are intended to be 
     round added), a record **going in as new** is green, and a red row is
     **out of the file** - either an unchecked row the
     unit holds (a deletion) or an unchecked row only a list holds (withheld).
+  - **A clicked row keeps its colour**, decided this round: the treeview's
+    own selection state must never paint a row, because the hue is the row's
+    meaning. `App.on_click` calls `selection_clear()` before anything else
+    (so even a click outside the box column drops the highlight), and
+    `theme.apply` maps the Treeview's selected `fieldbackground`,
+    `background` and `foreground` to the ordinary row colours instead of
+    clam's selection tint - the `EDGE` that used to sit in that mapping is
+    what read as a pale band across the line the user clicked.
   - **One box column works both ways:** unchecking a green row keeps it out of
     the written file, unchecking a blue row deletes it from the device. **Absence
     from a loaded list no longer deletes anything**, which is the point of the

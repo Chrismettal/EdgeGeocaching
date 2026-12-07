@@ -484,8 +484,16 @@ class App:
             self.tree.column(column, width=width)
 
     def on_click(self, event):
-        """Toggle the row's box when the click lands in the box column."""
+        """Drop the treeview's own selection, then toggle if it was the box.
 
+        A Treeview selects whatever row it is clicked on and paints that state
+        with its own colours, and in this table the colour of a row IS the
+        meaning (stay, new, out): a click must not repaint it. Clearing the
+        selection is what keeps the row's text colour that of its tag, the
+        style mapping in ``theme.py`` being the second half of the same rule.
+        """
+
+        self.tree.selection_clear()
         row_id = self.tree.identify_row(event.y)
         if not row_id or self.tree.identify_column(event.x) != "#1":
             return

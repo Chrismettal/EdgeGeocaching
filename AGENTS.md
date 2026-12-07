@@ -611,6 +611,32 @@ this repository and do not copy its contents into files that are intended to be 
   and `XDG_DATA_HOME` moves, putting the backup store in `~/.var/app/...`.
   The icon is this repository's own drawing (a saved-location marker with a cache
   box, the window's palette), so no attribution line is owed.
+- Window and taskbar icon, decided this round: the mark is the app's own, not
+  Tk's feather, and `gui.install_icon` hands **every** raster size it finds to
+  `wm iconphoto ... -default` so the window manager picks one for the screen
+  DPI. Measured on this Tk: a bare file name is refused (`can't use "...png"
+  as iconphoto: not a photo image`), so each PNG becomes a `tk.PhotoImage`
+  first, and the images are kept referenced on the root or Tk frees them and
+  the icon blanks. Tk **8.6 reads no SVG** (SVG arrives with Tk 9.0), so the
+  SVG stays the master and the rasters are tracked: **16, 32, 48, 64, 128,
+  256** beside `share/icons/hicolor/scalable`, each rendered straight from
+  the 64-unit SVG by `rsvg-convert -w N -h N` - a **build-time** tool, no
+  runtime dependency added, `magick`'s resize never used. Measured quality
+  check without looking: `magick identify -format %k` - 37 colours at 16x16,
+  305 at 256x256, where the 256x256 this repository shipped had **2627**: an
+  upscale, which is what read as blurry, so the whole ladder was rebuilt.
+  `_icon_roots` order: the source checkout's `share/`, then
+  `XDG_DATA_HOME` (else `~/.local/share`), `site.USER_BASE/share`,
+  `sys.prefix/share`, so a run from the repository uses the tracked icons
+  and **an install predating the new rasters keeps the old ones until it is
+  re-installed**. A missing icon is **silent** - cosmetic, so nothing goes to
+  the status line and the window keeps Tk's own. The window is named for the
+  launcher file, `tk.Tk(baseName="edge-caching", className="edge-caching")`,
+  because 8.6 has no `wm class` subcommand (measured: its `wm` list runs
+  `iconbitmap`..`iconwindow`) and `winfo_class` reads `Edge-caching`; what the
+  desktop makes of that name cannot be measured headless, since under Xvfb
+  Tk maps no X window at all (measured: `xwininfo -tree -root` gives the root
+  window `0 children`), so the taskbar is checked by eye.
 - `CONTRIBUTING.md` states the device gate in the current sync model's terms
   (the table and its Keep box), not the old pocket-query wording: nothing may
   delete a saved location just because the loaded list omits it.

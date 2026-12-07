@@ -55,7 +55,10 @@ Why the shape is this way (measured facts and decisions, see ``AGENTS.md``):
 from __future__ import annotations
 
 import os
+import site
+import sys
 import tempfile
+from pathlib import Path
 
 import tkinter as tk
 from tkinter import ttk
@@ -69,6 +72,15 @@ from .loc import LocError
 DEVICE_FILE = "Locations.fit"
 DEVICE_FOLDER = ("Garmin", "Locations")
 INBOX_FOLDER = ("Garmin", "NewFiles")
+
+#: The app's own mark: the SVG at ``share/icons/hicolor/scalable`` and the
+#: PNG rasters rendered from it, named ``edge-caching.png`` like the launcher
+#: file. Tk 8.6 reads no SVG (only Tk 9.0 can, measured on this host), so the
+#: window's icon comes from the rasters; the ladder is what the hicolor spec
+#: and a hidpi taskbar ask for.
+ICON_NAME = "edge-caching.png"
+ICON_SIZES = ("16x16", "32x32", "48x48", "64x64", "128x128", "256x256")
+ICON_SUBPATH = ("icons", "hicolor")
 
 #: Slack added to a measured column width: cell padding, plus the difference
 #: between the tk default font and whatever the ttk theme draws the cells in.
@@ -101,6 +113,73 @@ def _tmpfit(prefix: str) -> str:
     handle, path = tempfile.mkstemp(suffix=".fit", prefix=prefix)
     os.close(handle)
     return path
+
+
+def _icon_roots() -> list[Path]:
+    """Where an installed ``edge-caching.png`` can be, likeliest first.
+
+    The same store rule as :mod:`edge_caching.backups` (`XDG_DATA_HOME` wins),
+    plus the two install schemes ``AGENTS.md`` decided: a ``--user`` install
+    puts the data files under ``site.USER_BASE``, a prefix install under
+    ``sys.prefix``. A source checkout is the first candidate, so running
+    ``python3 -m edge_caching`` from the repository finds its own rasters.
+    """
+
+    data_home = os.environ.get("XDG_DATA_HOME")
+    candidates = [Path(__file__).resolve().parent.parent / "share"]
+    candidates.append(Path(data_home) if data_home
+                      else Path.home() / ".local" / "share")
+    if site.USER_BASE:               # None when user installs are disabled
+        candidates.append(Path(site.USER_BASE) / "share")
+    candidates.append(Path(sys.prefix) / "share")
+    roots: list[Path] = []
+    for candidate in candidates:
+        resolved = candidate.resolve()
+        if resolved not in roots:
+            roots.append(resolved)
+    return roots
+
+
+def icon_files() -> list[Path]:
+    """The app's mark as PNG rasters, smallest first.
+
+    The first root holding any is the install this run came from, so that
+    root's whole ladder is what goes to the window manager. Empty when none
+    is found: the SVG beside them is no use to Tk 8.6.
+    """
+
+    for root in _icon_roots():
+        found = [root.joinpath(*ICON_SUBPATH, size, "apps", ICON_NAME)
+                 for size in ICON_SIZES]
+        hits = [path for path in found if path.is_file()]
+        if hits:
+            return hits
+    return []
+
+
+def install_icon(window: tk.Tk) -> None:
+    """Give the window its own mark instead of Tk's feather.
+
+    ``wm iconphoto`` handed a file name is refused by this Tk ("not a photo
+    image", measured), so every raster is made a ``tk.PhotoImage`` first and
+    all sizes go over in one call: the window manager takes the one that suits
+    the screen, and ``-default`` lets the windows this one opens carry the same
+    mark. The images are kept referenced on the root, or Tk frees them and
+    the icon goes blank. Nothing here reports a miss: an icon is cosmetic, so
+    a missing file leaves the window exactly as it is today.
+    """
+
+    paths = icon_files()
+    if not paths:
+        return
+    try:
+        images = [tk.PhotoImage(master=window, file=str(path))
+                  for path in paths]
+        window.tk.call("wm", "iconphoto", window._w, "-default",
+                       *[str(image) for image in images])
+    except tk.TclError:
+        return
+    window.edge_caching_icons = images
 
 
 class Controller:
@@ -341,6 +420,9 @@ class App:
         self.c = controller or Controller()
         self.root = root
         root.title("Edge Caching")
+        # the app's own mark, from share/icons/hicolor: Tk's feather is what
+        # a window with no icon gets, and it is what the taskbar shows then
+        install_icon(root)
         # before a widget exists: everything this window draws is styled by
         # the app's own dark theme (see edge_caching/theme.py)
         self.style = theme.apply(root)
@@ -722,7 +804,14 @@ def main(cache_list=None):
             note = controller.load_cache_list(cache_list)
         except LocError as error:
             note = str(error)
-    root = tk.Tk()
+    # Names the X window after the launcher file: Tk 8.6 has no ``wm class``
+    # subcommand (measured: its list runs iconbitmap..iconwindow), so
+    # baseName/className here are the only route, and the desktop matches a
+    # window to ``share/applications/edge-caching.desktop`` by that name.
+    # Not checkable under Xvfb, where Tk maps no X window at all (measured:
+    # xwininfo gives the root window 0 children); this Tk capitalizes the class
+    # to ``Edge-caching``, seen through ``winfo_class()``.
+    root = tk.Tk(baseName="edge-caching", className="edge-caching")
     app = App(root, controller)
     if note:
         app.report(note)

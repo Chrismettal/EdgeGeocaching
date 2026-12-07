@@ -22,9 +22,13 @@ edge-caching = "edge_caching.__main__:cli"
 # launcher reads it, and the icon in ``~/.local/share/icons/hicolor``.
 [tool.setuptools.data-files]
 "share/applications" = ["share/applications/*.desktop"]
-"share/icons/hicolor/scalable/apps" = ["share/icons/hicolor/scalable/apps/*.svg"]
+"share/icons/hicolor/16x16/apps" = ["share/icons/hicolor/16x16/apps/*.png"]
+"share/icons/hicolor/32x32/apps" = ["share/icons/hicolor/32x32/apps/*.png"]
 "share/icons/hicolor/48x48/apps" = ["share/icons/hicolor/48x48/apps/*.png"]
+"share/icons/hicolor/64x64/apps" = ["share/icons/hicolor/64x64/apps/*.png"]
+"share/icons/hicolor/128x128/apps" = ["share/icons/hicolor/128x128/apps/*.png"]
 "share/icons/hicolor/256x256/apps" = ["share/icons/hicolor/256x256/apps/*.png"]
+"share/icons/hicolor/scalable/apps" = ["share/icons/hicolor/scalable/apps/*.svg"]
 
 [tool.setuptools]
 packages = ["edge_caching"]

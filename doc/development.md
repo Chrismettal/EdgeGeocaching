@@ -50,8 +50,8 @@ gated by a human looking at the table.
 no runtime dependencies, console script `edge-caching =
 edge_caching.__main__:cli`, and `[tool.setuptools.data-files]` installing
 `share/applications/edge-caching.desktop` and the icon under
-`share/icons/hicolor/{scalable,48x48,256x256}/apps`. Measured: the built
-wheel carries all four as
+`share/icons/hicolor/{scalable,16x16,32x32,48x48,64x64,128x128,256x256}/apps`.
+Measured: the built wheel carries them as
 `edge_caching-0.1.0.data/data/share/...`, and `pip install` puts them at
 `<prefix>/share/applications` and `<prefix>/share/icons/...`.
 
@@ -82,6 +82,58 @@ Why it stops there:
   launcher file **in its installed copy** gets the absolute path in `Exec=`;
   the file tracked here keeps the generic `Exec=edge-caching`, which is what
   a system install would need. No machine path is ever committed.
+
+## The app's icon, and how its rasters are made
+
+The SVG in `share/icons/hicolor/scalable/apps` is the master drawing, but
+**Tk 8.6 reads no SVG** (measured on this host: SVG support arrives with Tk 9.0),
+so the window gets its mark from PNG rasters beside it. They are made straight
+from the SVG, one size at a time - never resized from another PNG:
+
+    cd share/icons/hicolor
+    for n in 16 32 48 64 128 256; do
+      mkdir -p "${n}x${n}"/apps && rsvg-convert -w "$n" -h "$n" \
+        -o "${n}x${n}"/apps/edge-caching.png \
+        scalable/apps/edge-caching.svg
+    done
+
+`rsvg-convert` is a **build-time** tool here, not a runtime dependency: the
+rendered files are what the repository tracks, so the app still needs nothing
+but tkinter and libmtp. How to tell a good raster from a bad one without
+looking at it: count colours. Flat shapes plus antialiasing give a low count
+(37 at 16x16, 305 at 256x256); `magick identify -format %k` reported **2627**
+on the 256x256 this repository used to ship, which is an upscale, and that is
+what looked blurry in the taskbar. `magick`'s own resize is the wrong tool for
+the same reason - it blurs an already-rasterised image instead of re-drawing
+the vector.
+
+At runtime `edge_caching.gui.install_icon` hands **every** size it finds to
+`wm iconphoto ... -default`, so the window manager takes the one that fits the
+screen DPI. Two measured details of that call on this Tk:
+
+* a bare file name is refused - `can't use "...png" as iconphoto: not a photo
+  image` - so each raster becomes a `tk.PhotoImage` first;
+* the image list is kept referenced on the root widget, or Tk frees the images
+  and the icon goes blank.
+
+The folders it searches, in order: the source checkout's own `share/`, then
+`XDG_DATA_HOME` (else `~/.local/share`), `site.USER_BASE/share` and
+`sys.prefix/share` - the same store rule as `edge_caching/backups.py`. That
+order is
+deliberate: running `python3 -m edge_caching` from the repository uses the
+icons tracked here, and an installed copy uses what was installed with it, so
+**an install made before the rasters changed keeps the old ones until it is
+re-installed**. A missing icon is silent: it is cosmetic, so the status line
+stays about the device and the window simply keeps Tk's feather.
+
+The window is also *named* after the launcher file:
+`tk.Tk(baseName="edge-caching", className="edge-caching")`, because 8.6 has no
+`wm class` subcommand (measured: its `wm` list runs `iconbitmap`..`iconwindow`)
+and the constructor is the only route. What the desktop does with that name -
+matching the window to `edge-caching.desktop` and its `Icon=` key - cannot be
+measured headless: under Xvfb Tk maps no X window at all (`xwininfo -tree
+-root` gives the root window `0 children`), so the taskbar and titlebar are
+checked by eye on the real desktop.
 
 ## No test suite this round
 

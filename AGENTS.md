@@ -178,6 +178,16 @@ this repository and do not copy its contents into files that are intended to be 
   **left to the window manager**: `geometry` carries no `+x+y`, and that is what
   put it bottom right on this desktop. Adding a centred offset is a one-line
   change to that call if it ever bothers the user enough.
+- Table width, decided this round: the columns **always span the window** - `fit_columns`
+  still measures every column against its widest cell, then hands the tree's
+  leftover width out in proportion to those natural widths and never takes
+  any of it back below them, and `gui.py` binds the tree's `<Configure>` so a
+  resize re-measures them. The tree is packed `fill="both", expand=True`, so
+  the sum of the widths is what decides where the heading band stops: filling
+  means it ends at the window edge instead of leaving `-fieldbackground` in a
+  band to the right of it. The distribution is exact - the remainder of the
+  integer division goes to the widest column - checked in isolation, not on
+  the desktop.
 - Dark theme, decided this round: the window is **always dark** - no light
   fallback and no system probe - in **Dracula's palette** (`#282a36` background,
   `#44475a` panels and selection, `#f8f8f2` text; rows: stay `#8be9fd`, new

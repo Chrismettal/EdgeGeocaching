@@ -367,6 +367,9 @@ class App:
         self.tree.pack(side="left", fill="both", expand=True)
         # the box column only: a click elsewhere on a row does nothing
         self.tree.bind("<Button-1>", self.on_click)
+        # the tree, not the rows, decides how much slack the columns share out,
+        # so a resize re-measures them: the headings keep spanning the window
+        self.tree.bind("<Configure>", lambda event: self.fit_columns())
 
         # --- the buttons: read the unit first, then the lists -------------
         # Import, Apply and Restore start greyed out: the window itself enforces
@@ -426,21 +429,43 @@ class App:
                               f"row(s)")
 
     def fit_columns(self):
-        """Give every column the width of the widest string in it.
+        """Give every column the width of the widest string in it, then spread
+        the tree's slack over the columns so the headings span the window.
 
         The tk Treeview has no autosize: it takes the widths it is given and
         squeezes the columns when the window is smaller than that, which is how
         this table became unreadable. Measuring the rows with the tree's own
         font and setting the widths again is what makes the window wide enough
-        instead, so nothing is ever cut and no column is guesswork.
+        instead, so nothing is ever cut and no column is guesswork. Growing
+        follows the same rule one way only: a column is never narrower than its
+        widest cell, and when the tree is wider than the content asks for, the
+        leftover is handed out in proportion to the natural widths - the table
+        then ends where the window ends instead of leaving a band of
+        ``-fieldbackground`` to the right of the headings.
         """
 
         rows = [row.values for row in self.c.table.rows]
+        wanted = []
         for index, (column, heading, _anchor) in enumerate(self.columns):
             widest = self.font.measure(heading)
             for values in rows:
                 widest = max(widest, self.font.measure(values[index]))
-            self.tree.column(column, width=widest + COLUMN_PAD)
+            wanted.append(widest + COLUMN_PAD)
+        total = sum(wanted)
+        free = self.tree.winfo_width() - COLUMN_PAD
+        if total < free:
+            # an unmapped tree is 1 px wide: then the natural widths stand, and
+            # the <Configure> binding below re-runs this once the window has
+            # the size start_big asked for
+            spare = free - total
+            share = 0
+            for index, width in enumerate(wanted):
+                grow = spare * width // total
+                wanted[index] += grow
+                share += grow
+            wanted[wanted.index(max(wanted))] += spare - share
+        for width, (column, _heading, _anchor) in zip(wanted, self.columns):
+            self.tree.column(column, width=width)
 
     def on_click(self, event):
         """Toggle the row's box when the click lands in the box column."""

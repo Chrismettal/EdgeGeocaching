@@ -54,14 +54,21 @@ def _libc_setlocale_utf8():
     os.environ["LC_ALL"] = "C.UTF-8"
 
 
+_LIBMTP = None
+
+
 def _load_libmtp():
     # The bare libmtp.so is the linker name: Arch ships it in the one libmtp
     # package, Debian's libmtp9t64 and Fedora's libmtp ship only the versioned
     # soname, so both names are tried before the absolute paths.
+    global _LIBMTP
+    if _LIBMTP is not None:
+        return _LIBMTP
     for candidate in ("libmtp.so", "libmtp.so.9", "/usr/lib/libmtp.so",
                       "/usr/lib64/libmtp.so"):
         try:
-            return C.CDLL(candidate)
+            _LIBMTP = C.CDLL(candidate)
+            return _LIBMTP
         except OSError:
             continue
     raise DeviceError("libmtp is not installed (package libmtp)")
@@ -101,6 +108,39 @@ class _RawDeviceStruct(C.Structure):
     ]
 
 
+def _detect_raw_devices(lib):
+    """The bus enumeration ``connect`` starts with: nothing is opened here."""
+
+    detect = lib.LIBMTP_Detect_Raw_Devices
+    detect.restype = C.c_int32
+    detect.argtypes = [C.POINTER(C.POINTER(_RawDeviceStruct)),
+                       C.POINTER(C.c_int32)]
+    array = C.POINTER(_RawDeviceStruct)()
+    count = C.c_int32(0)
+    detect(C.byref(array), C.byref(count))
+    return array, count
+
+
+def edge_on_bus() -> bool:
+    """Is an MTP device still on the bus? No session, no folder listing.
+
+    The only device check this app runs outside an MTP session, and the GUI
+    calls it from one place: the poll that waits out ``List sent, unplug Edge``.
+    The crash measured in ``AGENTS.md`` came from opening the unit and listing
+    it seconds after a replug, which this is not - the handle is the same
+    ``LIBMTP_Detect_Raw_Devices`` call ``connect`` makes first. The caveat read
+    off libmtp's own detect path: for a device whose VID/PID is not in its table
+    - this Edge - the enumeration reads the USB interface descriptors for the
+    MTP string, so the bus is looked at, not merely counted.
+    """
+
+    _libc_setlocale_utf8()
+    lib = _load_libmtp()
+    lib.LIBMTP_Init()
+    array, count = _detect_raw_devices(lib)
+    return bool(count.value and array)
+
+
 class Device:
     """One connected Edge, addressed by ids resolved in this session."""
 
@@ -117,13 +157,7 @@ class Device:
         lib = _load_libmtp()
         lib.LIBMTP_Init()
 
-        detect = lib.LIBMTP_Detect_Raw_Devices
-        detect.restype = C.c_int32
-        detect.argtypes = [C.POINTER(C.POINTER(_RawDeviceStruct)),
-                           C.POINTER(C.c_int32)]
-        array = C.POINTER(_RawDeviceStruct)()
-        count = C.c_int32(0)
-        detect(C.byref(array), C.byref(count))
+        array, count = _detect_raw_devices(lib)
         if not count.value or not array:
             raise DeviceError(
                 "no MTP device found. Is the Edge plugged in? If the KDE "

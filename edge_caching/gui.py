@@ -62,7 +62,7 @@ from tkinter import ttk
 from tkinter import font as tkfont
 
 from . import backups, picker, sync, theme
-from .device import Device, DeviceError
+from .device import Device, DeviceError, edge_on_bus
 from .fit import FitError, LocationsFile
 from .loc import LocError
 
@@ -85,6 +85,10 @@ LINK_READING = "Connecting.."
 #: Each label text comes with the colour that means it (see ``theme``).
 LINK_STYLE = {LINK_OFF: "off", LINK_ON: "on", LINK_SENT: "sent",
               LINK_READING: "reading"}
+
+#: How long the sent state waits before looking at the bus again (milliseconds).
+#: The one timer in this app; see ``App.watch_unplug``.
+UNPLUG_POLL_MS = 1000
 
 
 def _tmpfit(prefix: str) -> str:
@@ -379,6 +383,7 @@ class App:
         buttons.pack(side="bottom", fill="x")
         self.gated = []
         self.buttons = []
+        self.sent = False  # set_sent started the unplug poll; see watch_unplug
         for text, command, gate in (
             ("Read from Edge", self.read_device, False),
             ("Import List", self.pick_list, True),
@@ -391,6 +396,10 @@ class App:
             if gate:
                 button.state(["disabled"])
                 self.gated.append(button)
+            else:
+                # the one button that is live before a read: what the window
+                # re-enables when the sent state ends (reset_after_send)
+                self.read_button = button
         self.link = ttk.Label(buttons)
         self.set_link(LINK_OFF)
         self.link.pack(side="right", padx=8, pady=4)
@@ -515,12 +524,64 @@ class App:
         Every button goes grey, the read button with them - reading the unit
         again before its boot has indexed the sent file is the replug hazard
         measured in ``AGENTS.md``, and by decision the run ends there: the user
-        unplugs and finishes.
+        unplugs and finishes. ``watch_unplug`` is what notices the cable went
+        empty, and the window then forgets everything it knew.
         """
 
         self.set_link(LINK_SENT)
         for button in self.buttons:
             button.state(["disabled"])
+        self.sent = True
+        self.watch_unplug()
+
+    def watch_unplug(self) -> None:
+        """The sent state waits for the Edge to leave the bus, then resets.
+
+        The only timer in this app, and it exists only between a send and the
+        unplug: once a second the bus is enumerated by ``edge_on_bus``, which
+        opens no device and lists nothing - the crash measured in ``AGENTS.md``
+        came from the open and the listing that followed an open, never from
+        the enumeration ``connect`` starts with. It stops on its own as soon as
+        the Edge is gone: nothing here reconnects or re-reads the unit.
+        """
+
+        self.root.after(UNPLUG_POLL_MS, self.check_bus)
+
+    def check_bus(self) -> None:
+        """One enumeration: still there, wait another second; gone, forget it."""
+
+        if not self.sent:
+            return
+        try:
+            present = edge_on_bus()
+        except DeviceError as error:
+            # a bus check that fails says nothing about the cable, so no reset
+            # on a guess: watching stops and the line says why
+            self.report(f"unplug not detected: {error}")
+            return
+        if present:
+            self.root.after(UNPLUG_POLL_MS, self.check_bus)
+            return
+        self.reset_after_send()
+
+    def reset_after_send(self) -> None:
+        """The cable is empty: back to the state a fresh start leaves.
+
+        A new ``Controller`` is the point - its table, the device name, the
+        inbox listing and any prepared file go, so the next read cannot concat
+        itself onto what this session remembered. The label returns to
+        ``LINK_OFF`` with the three gated buttons grey and the read button
+        live, which is exactly the gate a restart shows. Nothing on the unit
+        or in the backup store is touched: this is the window forgetting,
+        nothing more.
+        """
+
+        self.sent = False
+        self.c = Controller()
+        self.render_table()
+        self.set_connected(False)
+        self.read_button.state(["!disabled"])
+        self.report("device unplugged: table cleared, read from the Edge again")
 
     def report(self, text: str) -> None:
         """Write the one status line: the last thing that happened.

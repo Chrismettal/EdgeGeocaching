@@ -97,7 +97,12 @@ the status line, never as an error.
   is running (amber), `Connected` once it has succeeded. After a send every
   button goes grey and that label reads `List sent, unplug Edge`: re-reading
   the unit before its boot has indexed the sent file is the replug hazard
-  measured in [`device-mtp-notes.md`](device-mtp-notes.md). A read that fails
+  measured in [`device-mtp-notes.md`](device-mtp-notes.md). Once the Edge has
+  left the bus the window resets itself: the table is cleared, the label is back
+  to `Not connected - Read required` and only **Read from Edge** is live again,
+  which is exactly the state a fresh start leaves - nothing this session
+  remembered is kept, so the next read cannot stack onto the table that was just
+  sent. A read that fails
   takes the buttons and the label back to `Not connected - Read required`.
 * **Already in sync.** If the file this table would write is byte-identical to
   the file the unit holds, Apply says so and opens no session on the device:

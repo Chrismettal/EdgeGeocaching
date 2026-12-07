@@ -168,6 +168,23 @@ this repository and do not copy its contents into files that are intended to be 
   arrive only when the read is over; a failed read takes the label back to
   `LINK_OFF` with the buttons, and a `.loc` given on the command line still
   loads before any read: the gate is on the button, not on the table.
+- Unplug reset, decided this round: while the label reads `List sent, unplug
+  Edge`, the app waits for the Edge to leave the bus and then forgets everything
+  it knew - `App.reset_after_send` replaces the `Controller` and its `Table`
+  wholesale (rows, device name, inbox listing, prepared file, and any list imported
+  in this session), re-renders the empty table, puts the label back to `LINK_OFF`
+  with the three gated buttons grey and only **Read from Edge** live, exactly
+  the state a restart leaves, so no later read can concat onto the sent table.
+  Detection is `device.edge_on_bus`: the `LIBMTP_Detect_Raw_Devices` enumeration
+  **on its own** - no `Open_Raw_Device`, no folder listing, which together are
+  what the measured crash needed - polled every `UNPLUG_POLL_MS` (1 s), started
+  only by `set_sent`, stopping itself on the first absence. **This poll is the
+  only timer in this app** and the narrow exception to the no-timer rule above.
+  Caveat read off libmtp's own detect path: this Edge's VID/PID is not in its
+  table, so the enumeration reads the USB interface descriptors for the MTP
+  string - the bus is looked at, not merely counted. A bus check that raises
+  never resets on a guess: watching stops and the line reads
+  `unplug not detected: ...`.
 - Window size, decided this round: it opens at **one and a half times** its
   content **width** and **three times** its content height (`1.5 * winfo_reqwidth`,
   `3 * winfo_reqheight`), measured after the first render and clamped to the
@@ -358,7 +375,9 @@ this repository and do not copy its contents into files that are intended to be 
   crashed the Edge.** A watcher that waited for the device to reappear and then read
   it immediately took the unit down and had to be killed by hand. No auto-connect,
   no reconnect loop, no timer-driven re-read anywhere in this app: one explicit
-  session per user action, each closing its own device.
+  session per user action, each closing its own device. The one timer that does
+  exist is the unplug poll (see the Unplug reset bullet above): it enumerates the
+  bus and never opens or lists the unit, so it is not this route.
 - The app checks its own work twice: a device file whose length, `header_crc` or
   trailer does not add up is refused before a plan is built, and
   `sync.Table.build` renders, re-parses and re-checks the candidate file (record

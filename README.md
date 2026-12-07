@@ -32,6 +32,8 @@ cd EdgeGeocaching
 pip install --user .
 ```
 
+If you don't want to install you can also just run `python3 -m edge_caching` in this repo root.
+
 ## Usage
 
 1. Start the app with, should be installed as edge-caching with a `.desktop` file deployed. Alternatively `edge-caching` in terminal.

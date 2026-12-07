@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- The app's own mark: a saved-location marker (the device's point) with
+      a cache box in it, in the palette the window is drawn with. -->
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="#282a36"
+        stroke="#44475a" stroke-width="2"/>
+  <path d="M32 7 L57 32 L32 57 L7 32 Z" fill="#8be9fd"/>
+  <rect x="18" y="21" width="28" height="23" rx="3" fill="#50fa7b"/>
+  <rect x="18" y="21" width="28" height="6" fill="#282a36"/>
+  <circle cx="32" cy="35" r="4" fill="#282a36"/>
+</svg>

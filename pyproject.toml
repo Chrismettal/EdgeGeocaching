@@ -16,5 +16,17 @@ dependencies = []
 [project.scripts]
 edge-caching = "edge_caching.__main__:cli"
 
+# The start-menu entry and its icon travel with the package: a data file is
+# installed under the install scheme's ``data`` path, which for ``pip install
+# --user`` is ``~/.local``, so the launcher file lands in
+# ``~/.local/share/applications`` where KDE's application launcher reads it.
+# (``pipx`` keeps everything inside its own virtual environment, so through
+# pipx this file would have to be copied by hand - see doc/development.md.)
+[tool.setuptools.data-files]
+"share/applications" = ["share/applications/*.desktop"]
+"share/icons/hicolor/scalable/apps" = ["share/icons/hicolor/scalable/apps/*.svg"]
+"share/icons/hicolor/48x48/apps" = ["share/icons/hicolor/48x48/apps/*.png"]
+"share/icons/hicolor/256x256/apps" = ["share/icons/hicolor/256x256/apps/*.png"]
+
 [tool.setuptools]
 packages = ["edge_caching"]

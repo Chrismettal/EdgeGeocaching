@@ -43,6 +43,39 @@ python3 -m edge_caching --cache-list "/path/my caches.loc"
 plan-and-confirm step lives in the GUI, because every device mutation is
 gated by a human looking at the table.
 
+## Packaging, and what is deliberately not distribution
+
+`pyproject.toml` exists and is the whole packaging story this round: name
+`edge-caching`, `version` `0.1.0` (mirrored by `edge_caching.__version__`),
+no runtime dependencies, console script `edge-caching =
+edge_caching.__main__:cli`, and `[tool.setuptools.data-files]` installing
+`share/applications/edge-caching.desktop` and the icon under
+`share/icons/hicolor/{scalable,48x48,256x256}/apps`. Measured: the built
+wheel carries all four as
+`edge_caching-0.1.0.data/data/share/...`, and `pip install` puts them at
+`<prefix>/share/applications` and `<prefix>/share/icons/...`.
+
+Why it stops there:
+
+* **No PyPI release** by decision: a published release would mean the version
+  bump, the annotated milestone tag and the first `CHANGELOG.md` entry all at
+  once (see the git rules), for a tool whose only user is its author.
+* **No Flatpak**: flatpak does allow a USB device (`--device=usb`, since 1.15.11,
+  and a per-device "USB portal"), but the sandbox would still need libmtp inside
+  it, `kdialog`/`zenity` inside it for the dialogs, and the device node's
+  permissions come from the host's udev rules either way; `XDG_DATA_HOME` also
+  moves, so the backup store would sit in `~/.var/app/...`. Costs, no gain.
+* A **`pip install --user`** is refused on Arch: its Python is marked
+  externally managed (PEP 668), so the route is `pipx install .`, which keeps
+  the data files inside `~/.local/pipx/venvs/edge-caching/share/...` - not
+  where a desktop launcher looks. Hence `README.md` copies the launcher file
+  and the icon into `~/.local/share/{applications,icons}` itself.
+* The desktop session's PATH has no `~/.local/bin` (measured: `/etc/profile`
+  appends only `/usr/local/bin`, the personal PATH edits live in `.bashrc`),
+  so the user's own copy of the launcher file gets the absolute path in
+  `Exec=`; the file tracked here keeps the generic `Exec=edge-caching`, which
+  is what a system install would need.
+
 ## No test suite this round
 
 Decided: nothing is automated against the app. The loop is verified by hand in

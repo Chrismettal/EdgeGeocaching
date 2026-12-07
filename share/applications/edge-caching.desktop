@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Edge Caching
+Comment=Put a geocaching.com cache list (.loc) on your Garmin Edge as saved locations
+Exec=edge-caching
+TryExec=edge-caching
+Icon=edge-caching
+Terminal=false
+Categories=Utility;

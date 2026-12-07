@@ -504,6 +504,33 @@ this repository and do not copy its contents into files that are intended to be 
   and the default adaptive theme writes `light-dark()` colours that flip the
   label colour against the dark card. Box widths are measured against the
   widest label with the font fontconfig resolves `Helvetica` to.
+- Distribution, decided this round: **local install, nothing published.** `pyproject.toml`
+  already carried the console script (`edge-caching = edge_caching.__main__:cli`) and
+  `version 0.1.0` (mirrored by `edge_caching.__version__`); this round adds
+  `[tool.setuptools.data-files]` for `share/applications/edge-caching.desktop` and
+  the icon at `share/icons/hicolor/{scalable,48x48,256x256}/apps/edge-caching.*` -
+  the launcher file the user asked for, so the app shows in KDE's application
+  menu. Measured: the built wheel holds them as
+  `edge_caching-0.1.0.data/data/share/...` and a prefix install lands them at
+  `<prefix>/share/applications` and `<prefix>/share/icons/...`, which is where
+  the launcher reads (`~/.local/share/applications` for a user install;
+  `update-desktop-database` is installed here, `gio launch` exists). **A
+  `pip install --user` is refused on this host**: Arch's Python is marked
+  externally managed (PEP 668), so the route is `pipx install .`, and pipx keeps
+  data files inside `~/.local/pipx/venvs/<name>/share/...`, so the launcher file
+  and icon are copied by the commands in `README.md`. The desktop session's
+  PATH has no `~/.local/bin` (measured: `/etc/profile` appends only
+  `/usr/local/bin`, personal PATH edits are in `.bashrc`), so the **user's
+  copy** of the launcher file gets an absolute `Exec=` while the tracked one
+  stays `Exec=edge-caching` - no machine path is ever committed. **No PyPI**:
+  publishing would fire the release-cut rules at once (version, annotated tag,
+  first `CHANGELOG.md` entry) for a tool whose only user is its author. **No
+  Flatpak**: flatpak can grant USB (`--device=usb` since 1.15.11, plus a per
+  device "USB portal"), but the sandbox would need libmtp and `kdialog`/`zenity`
+  inside it, the device node's permissions still come from the host's udev rules,
+  and `XDG_DATA_HOME` moves, putting the backup store in `~/.var/app/...`.
+  The icon is this repository's own drawing (a saved-location marker with a cache
+  box, the window's palette), so no attribution line is owed.
 - `CONTRIBUTING.md` states the device gate in the current sync model's terms
   (the table and its Keep box), not the old pocket-query wording: nothing may
   delete a saved location just because the loaded list omits it.

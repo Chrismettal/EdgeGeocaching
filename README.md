@@ -55,6 +55,35 @@ python3 -m edge_caching
 The right end of the button row shows `Connected` or `Not connected - Read required`,
 reads `Connecting..` while a read is running, and after a send it reads `List sent, unplug Edge` with every button off until you unplug the Edge.
 
+## Install
+
+The commands below assume Arch's own Python, which refuses a plain
+`pip install --user` ("externally managed environment"), so the app goes in
+through `pipx`:
+
+```sh
+pipx install .
+```
+
+That puts `edge-caching` in `~/.local/bin` - run it from there, or add that
+folder to your PATH.
+
+To get it into your desktop's application menu, install the launcher file
+and the icon it points at:
+
+```sh
+install -Dm644 share/applications/edge-caching.desktop -t ~/.local/share/applications
+install -Dm644 share/icons/hicolor/scalable/apps/edge-caching.svg \
+               ~/.local/share/icons/hicolor/scalable/apps/edge-caching.svg
+install -Dm644 share/icons/hicolor/48x48/apps/edge-caching.png \
+               ~/.local/share/icons/hicolor/48x48/apps/edge-caching.png
+update-desktop-database ~/.local/share/applications
+```
+
+The desktop session's PATH does not include `~/.local/bin`, so in *your copy*
+of the launcher file replace `Exec=edge-caching` with the full path
+`~/.local/bin/edge-caching`; the file in this repository stays generic.
+
 ## Output
 
 - Each cache becomes one saved location named by its **geocache code** (`GC8W5EP`)

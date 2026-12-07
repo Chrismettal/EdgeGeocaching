@@ -9,11 +9,13 @@ Super ugly, vibecoded, and mostly shared for reference.
 [![License: GPLv3](https://img.shields.io/badge/license-GPLv3-red?style=flat-square)](https://www.gnu.org/licenses/gpl-3.0.html)
 [![Donations: Coffee](https://img.shields.io/badge/donations-Coffee-brown?style=flat-square)](https://github.com/Chrismettal#donations)
 
+![Screenshot](/doc/Screenshot.png)
+
 ## Requirements
 
 - Python 3.11 or newer, with `tkinter`
 - `libmtp` installed as a system library
-- The Edge plugged in with its USB cable
+- The Edge plugged in with its USB cable (in MTP mode, showing the USB Cable on screen)
 - Your pocket query downloaded from geocaching.com as a `*.loc` file.
 
 | System          | Command                                                              |

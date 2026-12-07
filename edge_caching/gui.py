@@ -7,10 +7,11 @@ until the table has been looked at and the user has said yes.
 
 Why the shape is this way (measured facts and decisions, see ``AGENTS.md``):
 
-* Presence in a loaded ``.loc`` file decides nothing on its own: a device row
-  survives unless its box is unchecked, so an accidentally short list cannot
-  delete saved locations. Unchecking a row only a list holds keeps it out of the
-  file - one column, one click, both directions.
+* Presence in a loaded list file (``.loc`` or ``.gpx``) decides nothing on
+  its own: a device row survives unless its box is unchecked, so an
+  accidentally short list cannot delete saved locations. Unchecking a row
+  only a list holds keeps it out of the file - one column, one click,
+  both directions.
 * The write goes to the inbox ``GARMIN/NewFiles/Locations.fit`` after the unit's
   ``GARMIN/Locations/Locations.fit`` object is deleted and the delete verified:
   measured on this Edge, the inbox file **merges**, so without the delete a
@@ -49,7 +50,10 @@ Why the shape is this way (measured facts and decisions, see ``AGENTS.md``):
   tkinter**: :mod:`edge_caching.picker` asks the desktop's own dialog tool
   (``kdialog`` on KDE, ``zenity`` on GNOME), so they look like the rest of the
   user's desktop, and Tk's dialog is only the last resort where none is
-  installed. Cancel is reported on the status line, never as an error.
+  installed. **Import List** offers both cache-list extensions and takes
+  several files in one dialog, because one session may plan a pocket-query
+  ``.gpx``, a ``.loc`` list and a single cache download together. Cancel
+  is reported on the status line, never as an error.
 """
 
 from __future__ import annotations
@@ -67,7 +71,7 @@ from tkinter import font as tkfont
 from . import backups, picker, sync, theme
 from .device import Device, DeviceError, edge_on_bus
 from .fit import FitError, LocationsFile
-from .loc import LocError
+from .lists import ListError
 
 DEVICE_FILE = "Locations.fit"
 DEVICE_FOLDER = ("Garmin", "Locations")
@@ -193,11 +197,34 @@ class Controller:
 
     # --- the table --------------------------------------------------------
 
-    def load_cache_list(self, path):
-        """Append one ``.loc`` list to the table. Repeatable: lists accumulate,
-        and a code in two files takes the later one's values."""
+    def load_cache_lists(self, paths) -> str:
+        """Append every picked file - ``.loc`` or ``.gpx`` - to the table.
 
-        line = self.table.add_list(path)
+        Repeatable, so one session can mix a pocket-query ``.gpx``, a ``.loc``
+        list and a single cache download into one table: a code several of them
+        carry takes the last file's values, see
+        :meth:`sync.Table.add_list`. A file that does not load is named and
+        does not stop the others; when none of them loaded, the reason is raised
+        instead of reported as a success.
+        """
+
+        loaded, refused = [], []
+        for path in paths:
+            try:
+                loaded.append(self.table.add_list(path))
+            except (ListError, OSError) as error:
+                refused.append(f"{os.path.basename(path)}: {error}")
+        if not loaded:
+            raise ListError("; ".join(refused) if refused
+                            else "no file was loaded")
+        if len(loaded) == 1:
+            line = sync.load_line(*loaded[0])
+        else:
+            line = (f"{len(loaded)} file(s) loaded: "
+                    + ", ".join(f"{name}: {caches} caches, {new} new"
+                                for name, caches, new, _onto, _other in loaded))
+        if refused:
+            line += " | refused: " + "; ".join(refused)
         self.pending = None
         return line
 
@@ -701,12 +728,22 @@ class App:
     # --- inputs ---------------------------------------------------------
 
     def pick_list(self):
-        path = picker.open_file("Import List (.loc)", [("cache list", "*.loc")])
-        if not path:
+        """**Import List**: one dialog, any number of ``.loc`` and ``.gpx`` files.
+
+        The filter offers both extensions and the dialog takes several files at
+        once, so a pocket query and a single cache download are picked together
+        and land in the table in the order the tool returned them; pressing the
+        button again adds more files to the same table.
+        """
+
+        paths = picker.open_files(
+            "Import List (.gpx or .loc)",
+            [("cache list", ("*.gpx", "*.loc"))])
+        if not paths:
             return
         try:
-            line = self.c.load_cache_list(path)
-        except (LocError, OSError) as error:
+            line = self.c.load_cache_lists(paths)
+        except (ListError, OSError) as error:
             self.render_table()
             self.report(f"list not imported: {error}")
             return
@@ -796,15 +833,20 @@ class App:
         self.set_sent()
 
 
-def main(cache_list=None):
-    """Launch the window, with one cache list imported when a file was given."""
+def main(cache_lists=None):
+    """Launch the window, with the files named on the command line loaded first.
+
+    Several are allowed, in either format. The command line loads a table, it
+    does not bypass a gate: the read-first rule still greys Apply until this
+    session has read the Edge.
+    """
 
     controller = Controller()
     note = ""
-    if cache_list:
+    if cache_lists:
         try:
-            note = controller.load_cache_list(cache_list)
-        except LocError as error:
+            note = controller.load_cache_lists(cache_lists)
+        except ListError as error:
             note = str(error)
     # Names the X window after the launcher file: Tk 8.6 has no ``wm class``
     # subcommand (measured: its list runs iconbitmap..iconwindow), so

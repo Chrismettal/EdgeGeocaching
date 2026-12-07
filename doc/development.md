@@ -36,12 +36,12 @@ portable beyond the Linux transport, but nothing else is written for Windows.
 ## Running it, and what is deliberately not there
 
 ```sh
-python3 -m edge_caching --cache-list "/path/my caches.loc"
+python3 -m edge_caching --cache-list "/path/my caches.loc" "/path/one cache.gpx"
 ```
 
-`--cache-list` only preloads the file. There is **no headless apply**: the
-plan-and-confirm step lives in the GUI, because every device mutation is
-gated by a human looking at the table.
+`--cache-list` takes any mix of `.loc` and `.gpx` files and only preloads them.
+There is **no headless apply**: the plan-and-confirm step lives in the GUI,
+because every device mutation is gated by a human looking at the table.
 
 ## Packaging, and what is deliberately not distribution
 
@@ -196,8 +196,10 @@ drawio --export --embed-diagram --theme dark --format svg \
   the plain geocache code. Their sub-locations need their own naming rule
   (`-1`/`-2` per location, `-S` for a solved mystery point) and a plan that
   reports them instead of pushing one point silently.
-* **Parking and reference points**, and the `-wpts.gpx` companion file, are
-  out of the app since the input format reversed to `.loc`.
+* **Parking and reference points** are out of the app - the pseudo-codes
+  (`PKxxxxx`, `R0xxxxx`) and the answer point a mystery download carries
+  (`AB…`) are reported on the status line and never pushed - and so is the
+  `-wpts.gpx` companion file, which holds only those and is refused by name.
 * A richer GUI than tkinter, and a headless apply gate for whenever a test
   genuinely needs one.
 * The capacity ceiling: **100 saved locations is the cap in force**, not a

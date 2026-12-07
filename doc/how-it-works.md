@@ -5,10 +5,16 @@ each rule are recorded in [`../AGENTS.md`](../AGENTS.md); the measured device
 behaviour they rest on is in [`device-mtp-notes.md`](device-mtp-notes.md) and
 [`fit-format.md`](fit-format.md).
 
-## Input: a `.loc` cache list
+## Input: a `.loc` list or a `.gpx` pocket query
 
-The app reads the `.loc` list you download from geocaching.com, not the `.gpx`
-pocket query. One `<waypoint>` per cache:
+Both shapes geocaching.com hands you are read, in one go or in several: the
+`.loc` list and the `.gpx` pocket query, plus the `.gpx` file the site writes
+when you download one cache by itself. The format is decided by the file's
+**own root element** - `<loc>` or `<gpx>` - never by the file name, so a pocket
+query you renamed still loads and a file that is not a cache list is refused
+with the root it actually had.
+
+From a `.loc` `<waypoint>`:
 
 * the **geocache code** is the `id` attribute of `<name>`;
 * the **cache name** is that element's text (CDATA, with a trailing newline that
@@ -17,19 +23,48 @@ pocket query. One `<waypoint>` per cache:
 * `<type>`, `<link>`, `<difficulty>`, `<terrain>` and `<container>` are read
   and ignored, so today a multi or mystery cache goes in at its declared point.
 
-A `.gpx` file is refused - its root element is not `<loc>`. A waypoint whose
-id is a parking or reference pseudo-code (`PKxxxxx`, `R0xxxxx`) is named on
-the status line and is never a row, and a list that contains no geocache code
-at all is refused before any plan exists.
+From a `.gpx` `<wpt>`:
+
+* the **geocache code** is the `<name>` element, not an attribute of it;
+  `<urlname>` carries the cache name and is never used to match;
+* the **point** is the `lat`/`lon` attributes of `<wpt>`;
+* the **cache name and its uploader** sit one level deeper, inside
+  `<groundspeak:cache>`: `<groundspeak:name>` and `<groundspeak:owner>`, joined
+  as `<cache name> by <uploader>` - the same string the `.loc` file writes, so
+  the saved location's Comment does not change when the same cache arrives from
+  the other format (measured against a pocket query and its `.loc` twin: 18 of
+  20 identical, the exceptions being double spaces the site itself writes
+  differently in the two exports);
+* `available` and `archived` exist only in `.gpx` and are **read and ignored**:
+  an archived cache loads exactly like a live one, and you filter when you make
+  the file;
+* descriptions, hints, answers, log entries and travel bugs are never read at
+  all, so no third-party text reaches the device beyond the cache name and
+  its uploader.
+
+A file whose root is neither element is refused. A waypoint that is not a
+geocache - the parking and reference pseudo-codes (`PKxxxxx`, `R0xxxxx`), and
+the answer point a mystery download carries (`AB1D5TR`) - is counted, named on
+the status line, and never becomes a row; the companion `<query>-wpts.gpx` file
+holds only those, so picking it by mistake gets a refusal that says what it
+found. A file with no geocache code in it at all is refused before any plan
+exists.
+
+Several files accumulate into one table: the picker lets you click several at
+once, and **Import List** can be pressed again, so a pocket query, a short
+`.loc` list and one interesting download end up in the same plan. Where two
+files carry the same code the **later load wins** and the row names the file
+its values came from.
 
 ## Identity: the geocache code, nothing else
 
 Each saved location on the unit is matched by its code and by nothing else:
 not the display name, not the coordinates. The code is stored as the record's
 **Name** field (`GC8W5EP`), so matching reads the identity straight out of the
-device's own bytes. Coordinates are never compared - the file's 6-decimal
-degrees are already off the unit's own records by up to 5 semicircles (~2 cm),
-so they could not have carried an identity anyway.
+device's own bytes. Coordinates are never compared - a pocket query's `.gpx` writes 6 decimal
+degrees where a `.loc` writes up to 15, and even the file's own 6 decimals sit
+up to 5 semicircles (~2 cm) off the unit's records, so they could not have
+carried an identity anyway.
 
 A code that is both on the unit and in your list is **rewritten from the list**:
 Name, latitude, longitude and Comment all come from the file. That is why

@@ -13,8 +13,9 @@ Decisions in force this round (the reference directory's current Q&A round):
   the file. Same column, same click.
 * **Foreign rows** (a record whose Name is not a GC code) are in the table with
   the box active: not a cache, kept by default, deletable when told to be.
-* **Last loaded wins.** The same code in two ``.loc`` files takes the later
-  file's point, Comment and name, and the row says which file it came from.
+* **Last loaded wins.** The same code in two loaded files - ``.loc`` or
+  ``.gpx``, any mix - takes the later file's point, Comment and name, and the
+  row says which file it came from.
 * **A code in both files is rewritten from the list**, as decided earlier:
   Name, latitude, longitude and Description come from the list. A device row in
   no list travels byte-for-byte, unknown fields and all.
@@ -31,7 +32,7 @@ import os
 from dataclasses import dataclass
 
 from .fit import LocationsFile, SavedLocation
-from .loc import read_loc
+from .lists import read_list
 
 CAPACITY = 100
 
@@ -45,8 +46,9 @@ class Row:
     """One row of the table: one code, the values that will be written, the box.
 
     ``device`` is the record the unit holds for that code, when it holds one;
-    ``from_list`` says whether the values in this row came from a ``.loc`` file
-    and therefore have to be written over the unit's bytes.
+    ``from_list`` says whether the values in this row came from a loaded list
+    file - ``.loc`` or ``.gpx`` - and therefore have to be written over the
+    unit's bytes.
     """
 
     key: str                        # the GC code, or a foreign record's Name
@@ -55,7 +57,7 @@ class Row:
     lat: float
     lon: float
     description: str                # Description (field 6) as it will be written
-    source: str                     # "device", or the .loc file the values came from
+    source: str                     # "device", or the list file the values came from
     from_list: bool = False
     device: SavedLocation | None = None
     include: bool = True            # the checkbox
@@ -124,18 +126,21 @@ class Table:
             by_key[key] = self.rows[-1]
         return len(file.records)
 
-    def add_list(self, path: str) -> str:
-        """Append one ``.loc`` list: rows it names, values it states.
+    def add_list(self, path: str) -> tuple:
+        """Append one list file - ``.loc`` or ``.gpx``: rows it names, values it
+        states, and the counts this load moved.
 
-        Decided with the table: several lists may be loaded in one session and
-        they accumulate, and where two of them carry the same code the later
-        load wins, so the file that was fed last is the one whose point and
-        Comment the row shows. ``.loc`` carries no ``archived``/``available``
-        flag, so every cache in it becomes a row and filtering happens when the
-        file is made.
+        Decided with the table: several files may be loaded in one session, in
+        any mix of the two formats, and they accumulate, so the file fed last
+        is the one whose point and Comment a shared code's row shows. The
+        ``archived``/``available`` attributes only ``.gpx`` carries are read and
+        ignored by decision, so every cache in a file becomes a row and
+        filtering happens when the file is made. The counts come back as data,
+        not as a sentence: :func:`load_line` words one file, and the caller
+        composes the line for a pick that returned several.
         """
 
-        caches, other = read_loc(path)
+        caches, other = read_list(path)
         name = os.path.basename(path)
         by_key = {row.key: row for row in self.rows}
         new_rows = onto_rows = 0
@@ -156,11 +161,7 @@ class Table:
                 row.source = name
                 row.from_list = True
         self.other += list(other)
-        extra = (f"; {len(other)} entries without a GC code, not rows"
-                 if other else "")
-        return (f"{len(caches)} caches from {name}: {new_rows} new row(s), "
-                f"{onto_rows} row(s) already in the table, rewritten from "
-                f"this file{extra}")
+        return name, len(caches), new_rows, onto_rows, len(other)
 
     def toggle(self, index: int) -> Row | None:
         """Flip one row's box. The table does not know about devices or files."""
@@ -241,6 +242,21 @@ class Table:
                 f"the rewritten file reads back with {len(result.records)} saved "
                 f"locations, not {len(records)}")
         return result
+
+
+def load_line(name: str, caches: int, new_rows: int, onto_rows: int,
+              other: int) -> str:
+    """One loaded file as the status line says it.
+
+    :meth:`Table.add_list` returns counts and this is the wording, so the
+    caller can also compose a shorter line when one pick brought several
+    files in, and say nothing about a file that was refused.
+    """
+
+    text = (f"{caches} caches from {name}: {new_rows} new row(s), "
+            f"{onto_rows} row(s) already in the table, rewritten from this file")
+    return text + (f"; {other} entries without a GC code, not rows"
+                   if other else "")
 
 
 def identical(candidate: LocationsFile, device: LocationsFile) -> bool:

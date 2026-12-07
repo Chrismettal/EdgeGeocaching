@@ -6,10 +6,11 @@ working here, including subagents.
 ## What this repository is
 
 The implementation of **Edge Caching**: a Python GUI app that takes a Groundspeak
-`.loc` cache list downloaded from geocaching.com and reconciles it against the saved
-locations stored on a Garmin Edge 1050, connected directly over USB (MTP). No Garmin
-Express, no local state file or database - the desired state is the cache list,
-the current state is what is on the device.
+cache list downloaded from geocaching.com - a `*.loc` list, a `*.gpx` pocket
+query, or the `*.gpx` file the site writes for a single cache - and reconciles
+it against the saved locations stored on a Garmin Edge 1050, connected directly
+over USB (MTP). No Garmin Express, no local state file or database - the desired
+state is the cache list, the current state is what is on the device.
 
 ## The reference directory (authoritative)
 
@@ -59,27 +60,67 @@ this repository and do not copy its contents into files that are intended to be 
 - Stack: Python 3. The GUI is part of the first round; it is not deferred behind a CLI.
   tkinter for now, with a richer toolkit expected later. No headless apply gate yet:
   the plan/confirm step lives in the GUI only until a test genuinely needs otherwise.
-- Input format, **reversed this round (see the reference directory's current Q&A
-  round): `.loc` cache lists only, never the `.gpx` pocket query.** The user feeds
-  `.loc` - the Ahrtalbahn records that started the whole measurement series came
-  from that file - and the field-by-field comparison that rejected `.loc` earlier
-  is history, not policy: it lives in `background/` in the reference directory.
-  Shape, read on the samples: root `<loc version="1.0" src="Groundspeak">`, one
-  `<waypoint>` per cache; the GC code is the `id` attribute of `<name>`, the cache
-  name is that element's text (CDATA, and it ends with a newline that must be
-  stripped); `<coord lat lon>` is decimal degrees, 6 digits in these files;
-  `<type>`, `<link>`, `<difficulty>`, `<terrain>`, `<container>` are read and
-  ignored. The GPX namespace facts (default namespace
-  `http://www.topografix.com/GPX/1/0`, Groundspeak block
-  `http://www.groundspeak.com/cache/1/0`) are no longer parsed by this app, and
-  a `.gpx` fed in is refused: the root element is not `<loc>`.
-  Consequences decided with the reversal: `.loc` carries **no** `archived`/`available`
-  (only GPX did), so every waypoint in the file is pushed silently and the user
-  filters when the file is made; the Description keeps the whole
-  `<cache name> by <uploader>` string, so long names are cut at the field's
-  50 bytes; the `-wpts.gpx` companion is out of the app entirely, and a
-  `<waypoint>` whose `id` is one of the parking/reference pseudo-codes
-  (`PKxxxxx`, `R0xxxxx`) is reported and never a row of the table.
+- Input format, **`.loc` and `.gpx` both, decided this round (see the reference
+  directory's current Q&A round): either is read, one file or several in one
+  pick.** The earlier "`.loc` lists only, never the `.gpx` pocket query" is
+  superseded by this round; the `.loc` facts measured then still stand, the GPX
+  ones were read on the samples this round. Dispatch is on the file's **own root
+  element**, never its name: `<loc version="1.0" src="Groundspeak">` goes to
+  `loc.py`, `<gpx>` to `gpx.py`, anything else is refused with the root that
+  was found - so a pocket query the user renamed still loads and a file that is
+  not a cache list is refused even when its extension says it is. `lists.read_list`
+  is that dispatcher: one `Cache` type, one `ListError`, one
+  `no_caches` refusal, and it returns `(caches, other)` so the status line can
+  name what the file left out.
+  `.loc` shape, read on the samples: one `<waypoint>` per cache; the GC code is
+  the `id` attribute of `<name>`, the cache name is that element's text (CDATA,
+  and it ends with a newline that must be stripped); `<coord lat lon>` is decimal
+  degrees, 6 digits in these files; `<type>`, `<link>`, `<difficulty>`,
+  `<terrain>`, `<container>` are read and ignored.
+  `.gpx` shape, read on the pocket query, its `-wpts.gpx` twin and three single-cache
+  downloads (two from the site's JS export, `creator="Geocaching.js ..."`): default
+  namespace `http://www.topografix.com/GPX/1/0`, Groundspeak block
+  `http://www.groundspeak.com/cache/1/0`; one `<wpt lat lon>` per cache; the code is
+  the `<wpt>`'s `<name>` **element** - no attribute as in `.loc` - and `<urlname>`
+  holds the cache name, which matching never reads; `<name>`, `<placed_by>` and
+  `<owner>` live **inside** the `<groundspeak:cache>` child of the `<wpt>`, one
+  level below it, so a search of the waypoint alone finds neither (that is why
+  an empty Comment was measured once); the decimals are 6 here where a `.loc`
+  writes up to 15, which is another reason the coordinates carry no identity.
+  The uploader half of the Description string comes from **`<groundspeak:owner>`,
+  not `<groundspeak:placed_by>`**: measured against a pocket query and its `.loc`
+  twin, 20 of 20 `.loc` uploader parts equal `owner` while `placed_by` carries an
+  extra `", …"` for 4 of them, so `owner` is what makes one cache carry the same
+  Comment whichever format it came from (18 of 20 byte-identical; the 2 exceptions
+  are double spaces the site itself writes differently in the two exports, and
+  nothing is normalised: the file's text is the file's text).
+  Consequences decided with the addition: `available`/`archived` exist only in
+  `.gpx` and are **read and ignored** exactly like the `.loc`'s
+  `type`/`terrain` fields, so an archived cache loads and the user filters when
+  the file is made; descriptions, hints, answers and log entries exist only in
+  `.gpx` and are never read at all, so no third-party text reaches the device
+  beyond the cache name and its uploader; the Description keeps the whole
+  `<cache name> by <uploader>` string, cut at the field's 50 bytes and never
+  mid-character; a `<wpt>`/`<waypoint>` that is not a geocache - the parking and
+  reference pseudo-codes (`PKxxxxx`, `R0xxxxx`) and the answer point a mystery
+  download carries (`AB1D5TR`) - is reported and never a row of the table, the
+  `-wpts.gpx` companion (which holds only those: `R0B2TFM`, `PK2M4RW` in the
+  sample) is refused by name in the status line, and a file with no geocache code
+  at all is refused before any plan exists.
+- Reader layout, decided with the `.gpx` addition: `lists.py` owns `Cache`,
+  `ListError`, the root-element dispatch and the shared `no_caches` refusal;
+  `loc.py` and `gpx.py` are the two readers, each returning `(caches, other)`,
+  each importing `Cache`/`ListError`/`no_caches` from `lists.py` - and `read_list`
+  imports the readers **lazily inside the call**, because a top-level import of
+  them from `lists.py` would be a cycle. `GC_CODE` has one home, `fit.py`: the
+  duplicate a draft put in `lists.py` is gone, and both readers test a waypoint
+  with the regex the device's own Names are tested with. `sync.Table.add_list(path)`
+  reads through `lists.read_list`, accumulates `self.other` (the non-cache
+  waypoints: kept for the status line, never a row) and returns its counts as
+  data - `(name, caches, new_rows, onto_rows, other)` - because the wording is
+  `sync.load_line`'s, one file at a time, and the caller composes
+  `N file(s) loaded: …` when one pick brought several. `__main__.py`'s
+  `--cache-list` takes any number of files (`nargs="+"`), any mix of formats.
 - On-device shape: one **saved location** per geocache. Not courses, not plain waypoints.
   All of them live in a single device file, verified on the unit as `GARMIN/Locations/Locations.fit`
   (folder name `Locations`, not `LOCATION`). It is present even with zero saved locations: 110
@@ -145,16 +186,19 @@ this repository and do not copy its contents into files that are intended to be 
     the written file, unchecking a blue row deletes it from the device. **Absence
     from a loaded list no longer deletes anything**, which is the point of the
     table: a short list can no longer quietly drop 20 saved locations.
-  - The user may load **several `.loc` files in one session**: they accumulate
-    into the one table and the one desired state, and where two files carry the
-    same code **the later load wins** - that file's point, Comment and name land
-    in the row, and the row names the file its values came from.
+  - The user may load **several list files in one session** - `.loc`, `.gpx`, any
+    mix, in one multi-select pick or by pressing **Import List** again: they
+    accumulate into the one table and the one desired state, and where two files
+    carry the same code **the later load wins** - that file's point, Comment and
+    name land in the row, and the row names the file its values came from. A
+    refused file inside a multi-pick is named and does not stop the others; when
+    none of them loaded, the reason is raised instead of reported as a success.
   - Apply says: **"This will delete x, keep y, and add z locations to your
     device"**, with unchecked loaded rows called out as withheld.
 - GUI, decided the round after the table: five buttons, left to right - **Read
   from Edge**, **Import List**, **Apply**, **Restore backup**, **Clear** - and
   those names are used everywhere the old wording appeared: the file-dialog
-  titles (`Import List (.loc)`), the status line, `README.md` and `doc/`. The
+  titles (`Import List (.gpx or .loc)`), the status line, `README.md` and `doc/`. The
   debug
   box is **removed**: reports - the device read, an imported list, the
   pseudo-codes, every refusal and error, the note after a send - go to the
@@ -184,7 +228,7 @@ this repository and do not copy its contents into files that are intended to be 
   **before the session opens**, with `root.update_idletasks()` first, because
   tkinter freezes for the length of an MTP session and the word would else
   arrive only when the read is over; a failed read takes the label back to
-  `LINK_OFF` with the buttons, and a `.loc` given on the command line still
+  `LINK_OFF` with the buttons, and a list file given on the command line still
   loads before any read: the gate is on the button, not on the table.
 - Unplug reset, decided this round: while the label reads `List sent, unplug
   Edge`, the app waits for the Edge to leave the bus and then forgets everything
@@ -277,7 +321,17 @@ this repository and do not copy its contents into files that are intended to be 
   nothing), and .NET's `OpenFileDialog` is Windows-only. A rewrite onto
   PySide6 (`QFileDialog` follows KDE theming for free) was considered and
   **rejected** this round: dependency plus rebuilding the table as a
-  `QTableWidget`. **Cancel is never an error**: a non-zero exit reads as
+  `QTableWidget`. **One dialog, several files, decided with the `.gpx` addition:**
+  the filter carries both patterns (`cache list | *.gpx *.loc` for zenity,
+  `cache list(*.gpx *.loc)` for kdialog) and the pick is multi-select -
+  `picker.open_files` builds `kdialog --multiple --separate-output --getopenfilename`
+  (flags read off its man page: kdialog is not installed here, so that shape is
+  documented, not measured) then `zenity --multiple --separator=\n --file-selection`
+  (zenity 4.2.2 is installed; the argv is measured by printing it, the dialog by
+  the user) then `tkinter.filedialog.askopenfilenames`, which already returns a
+  tuple. One **Import List** press takes a pocket query, a short `.loc` list and
+  one single-cache download at once, and pressing the button again still
+  accumulates. **Cancel is never an error**: a non-zero exit reads as
   "nothing picked" / "no", the run stops, and the status line says so. Nothing
   new is a hard dependency, and installing `kdialog` is the user's call, never
   done for them.
@@ -472,12 +526,15 @@ this repository and do not copy its contents into files that are intended to be 
   ever held the unit. The code path exists, detects and instructs; do not build
   test scaffolding for it.
 - Parking and reference points, and the `-wpts.gpx` companion: **out of the app
-  since the input format reversed** - the input is a `.loc` list of caches, and
-  parking points only ever existed in the GPX form. A `<waypoint>` whose `id` is
-  a pseudo-code (`PKxxxxx`, `R0xxxxx`) is reported and never pushed, and a list
-  with no GC code at all is refused before a plan exists. Multi-cache and
-  mystery-cache handling stays later work with its own naming rule (`-1`/`-2` per
-  location, `-S` for a solved mystery location); do not code for it now.
+  as a rule, with `.gpx` now read this is a live route, not a dead one** - the
+  pseudo-codes are the same in both formats, and a mystery download carries its
+  answer point (`AB…`) as a second `<wpt>`. A `<waypoint>`/`<wpt>` whose code is
+  not a geocache code is reported and never pushed, and a file with no GC code
+  at all is refused before a plan exists, the refusal naming the pseudo-codes it
+  saw, which is what makes a `-wpts.gpx` picked by mistake explain itself on the
+  status line. Multi-cache and mystery-cache handling stays later work with its
+  own naming rule (`-1`/`-2` per location, `-S` for a solved mystery location);
+  do not code for it now.
 - Build order: a **read-only device run comes first** - plug the Edge in, list
   `GARMIN/Locations/`, dump the device's own saved-locations file, and record what it
   actually contains. Only then write the app, against those measurements. Done: the

@@ -2,8 +2,10 @@
 
 ![Logo](/share/icons/hicolor/scalable/apps/edge-caching.svg)
 
-Helper GUI to manage Geocaches on Garmin Edge devices.
+Helper GUI to manage Geocaches on Garmin Edge devices. (Tested on Edge 1050 but no reason it shouldn't work on any other edge device)
+
 Relies on the `Saved Locations` feature to commit downloaded pocket queries onto your Edge.
+
 Super ugly, vibecoded, and mostly shared for reference.
 
 [![License: GPLv3](https://img.shields.io/badge/license-GPLv3-red?style=flat-square)](https://www.gnu.org/licenses/gpl-3.0.html)
@@ -16,7 +18,7 @@ Super ugly, vibecoded, and mostly shared for reference.
 - Python 3.11 or newer, with `tkinter`
 - `libmtp` installed as a system library
 - The Edge plugged in with its USB cable (in MTP mode, showing the USB Cable on screen)
-- Your pocket query downloaded from geocaching.com as a `*.loc` file.
+- A cache list from geocaching.com, pocket query or straight download, as a `*.gpx` or `*.loc` file.
 
 | System          | Command                                                              |
 | --------------- | -------------------------------------------------------------------- |
@@ -55,7 +57,7 @@ If you don't want to install you can also just run `python3 -m edge_caching` in 
 | Button             | Function                                                                            |
 | ------------------ | ----------------------------------------------------------------------------------- |
 | **Read from Edge** | Read in all locations currently saved on Edge                                       |
-| **Import List**    | File picker to load `.loc` files from geocaching.com (Your downloaded pocket query) |
+| **Import List**    | File picker to load `.gpx`/`.loc` cache lists from geocaching.com (pocket query or straight download, several files in one go)   |
 | **Apply**          | Writes the entire table to the device                                               |
 | **Restore backup** | Restores a previously stored backup if something fucked up                          |
 | **Clear**          | Wipes the table and the session state back to a fresh start. The Edge is untouched  |
@@ -69,7 +71,7 @@ If you don't want to install you can also just run `python3 -m edge_caching` in 
 
 ## AI Usage
 
-This project was mostly done using `Qwen 3.8-Flash-Next` running through `Strata` locally. I've allowed the clanker to list itself as a co-author for their commits.
+The Sourcecode was mostly done using `Qwen 3.8-Flash-Next` running through `Strata` locally. I've allowed the clanker to list itself as a co-author for their commits.
 
 ## Donations
 

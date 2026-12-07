@@ -1,8 +1,10 @@
-# Edge Caching
+# Edge Geocaching
+
+![Logo](/share/icons/hicolor/scalable/apps/edge-caching.svg)
 
 Helper GUI to manage Geocaches on Garmin Edge devices.
 Relies on the `Saved Locations` feature to commit downloaded pocket queries onto your Edge.
-Super ugly, vibecoded, and mostly shared to 
+Super ugly, vibecoded, and mostly shared for reference.
 
 [![License: GPLv3](https://img.shields.io/badge/license-GPLv3-red?style=flat-square)](https://www.gnu.org/licenses/gpl-3.0.html)
 [![Donations: Coffee](https://img.shields.io/badge/donations-Coffee-brown?style=flat-square)](https://github.com/Chrismettal#donations)
@@ -22,7 +24,11 @@ Super ugly, vibecoded, and mostly shared to
 
 ## Installation
 
+Run the following in order to install with python. You can delete the repo after.
+
 ```sh
+git clone https://github.com/chrismettal/EdgeGeocaching
+cd EdgeGeocaching
 pip install --user .
 ```
 

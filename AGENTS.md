@@ -719,30 +719,9 @@ this repository and do not copy its contents into files that are intended to be 
 These are not settled; do not resolve them by assumption. See the current Q&A round in the
 reference directory.
 
-- Whether a merge updates a record the device already holds: a pushed file
-  repeating a code with new coordinates or a new Description - does the unit
-  take the new values or keep its own? Still unmeasured, and no longer
-  blocking: the apply path deletes the file first, so updates and Descriptions
-  land as new records; this only decides whether a push alone can ever
-  re-point something.
-- The record's optional fields are declared by the file itself; `254` is now
-  explained (the record's index, 0..n-1 in the unit's own file) but the rest
-  are still unknown: field `4` (`0xFFFF`, the altitude slot), field `5`
-  (`0xFFFF`), field `17` (`0xFF`), field `21` (1), and field `18`, sixteen
-  `0xFF` bytes. Emit them as measured; do not invent values.
-- Whether the device keeps the previous `Locations.fit` in `Debug/Backup`
-  when it takes the inbox file. **Parked: nobody needs it** - the app's own
-  downloaded copy of the device file is the safety net, so this is not
-  chased further unless a rollback feature is designed.
-- Whether the device's boot-time parser cares about the MTP file type tag, or only the
-  filename and extension.
 - The real capacity limit: **Parked by decision** - 100 saved locations is the
   cap in force (see the Capacity decision), the ceiling is not being measured
   and the app's refusal is what the user wants.
-- Windows support level (deferred for this round), a richer GUI than tkinter, and a
-  headless apply gate: all three stay open until the device run and the draft say what
-  they need.
-
 
 ## Contribution rules
 

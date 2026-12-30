@@ -71,6 +71,10 @@ Right-clicking a row opens a menu that stays on screen: click **Save this row as
 - Each cache becomes one saved location named by its **geocache code** (`GC8W5EP`)
 - The cache name and its uploader go in the comment field (Visible in the location's details)
 
+## AI Usage
+
+The Sourcecode was mostly done using `Qwen 3.8-Flash-Next` running through `Strata` locally. I've allowed the clanker to list itself as a co-author for their commits.
+
 ## Donations
 
 **If you like my work please consider [supporting me](https://github.com/Chrismettal#donations)!**

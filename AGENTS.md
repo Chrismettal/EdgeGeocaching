@@ -881,9 +881,12 @@ this repository and do not copy its contents into files that are intended to be 
   created yet, decided this round: the milestone tag is held until a release is
   cut, so do not re-create one from history.
   The history was squashed to one root commit **before the first push**, so nothing
-  published predates it - do not squash or rewrite again. Every commit carries the
+  published predates it. A rewrite of published history is never started here on
+  its own: when the user asks for one, write a bundle of the branch first
+  (`git bundle create _gitignored/pre-rewrite-<date>.bundle master`) so it stays
+  recoverable, and push it with `--force-with-lease`. Every commit carries the
   co-author trailer `UR-025 <UR-025@binary-6.de>`, and this repository is public:
-  write as if a stranger will read it.
+  a commit message describes what the code does, never how it was written.
 - CHANGELOG.md stays empty until a release is cut: until then the record is the
   commit messages, this file, and the reference directory's `notes/qa-round-N.md`.
   Write the entry at release time from what actually shipped.

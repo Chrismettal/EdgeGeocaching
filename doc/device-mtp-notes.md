@@ -108,6 +108,47 @@ Measured, and the reason the app's plan is delete-then-push rather than push:
   as new records; it only decides whether a push alone can ever re-point
   something.
 
+## What a failed publish reports
+
+Three device reports are open, and nothing was changed to "fix" them blind:
+saved locations missing from the table after a read, a publish refused after
+most of the read list was unchecked, and a publish refused when the whole list
+was unchecked. Every `Locations.fit` kept under `_gitignored/device-run/`
+parses message by message and round-trips byte-identically through the writer,
+so none of the three is reproducible from the local artifacts, and the answer
+has to come from the unit.
+
+What the app now puts on the status line so a run can be read on the screen:
+
+* A read names the file's byte size and, when the file's own reading left
+  anything out, what it left out; and when the file holds one Name twice it
+  says so, because the table has one row per Name and a record that collapses
+  is exactly the "missing from the table" symptom.
+* A send that fails names the byte count it offered, the local file's path
+  and the folder, with libmtp's error stack appended verbatim
+  (`Error (ptp/cms 17) ...`, `PTP Layer error ...`, `LIBMTP error ...`).
+* After a failed send the inbox is listed again **in the same session**, and
+  what it holds is appended: a half object is the only sign this window has
+  that a push did not land, and no second session is opened to look.
+* A push that fails **after** the delete names the backup file to send back,
+  because at that point the unit's own file is gone: the line spells out
+  "unplug the Edge, then send <backup> back with Restore backup".
+* A send that succeeded is checked against the inbox listing taken in the
+  same session: if `Locations.fit` is absent or a different length than the
+  bytes sent, the line says so. It is a report, not a gate.
+* `EDGE_CACHING_MTP_DEBUG=1` in the environment of a run started from a
+  terminal turns on libmtp's own trace (`LIBMTP_Set_Debug(0xFF)` before
+  `LIBMTP_Init`), so the PTP and USB chatter of the refused command lands on
+  stderr next to the app's line.
+
+One probe was measured while looking for the publish failures: sending a
+whole `Locations.fit` into `GARMIN/Locations` (folder 40 in that session,
+`GARMIN` folder 1) is refused outright - `PTP Layer error 200f: ACCESS DENIED`
+with storage id `0x00010001`, and the same refusal with storage id `0`, so no
+storage choice makes that folder accept a new object. That is the folder rule
+measured before, re-measured here; it says nothing about the inbox failures,
+which is where the app sends.
+
 ## Around the write
 
 * Files written to the device are only indexed when the device is unplugged,

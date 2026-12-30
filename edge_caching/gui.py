@@ -119,6 +119,20 @@ def _tmpfit(prefix: str) -> str:
     return path
 
 
+def _describe(item: dict) -> str:
+    """One device object as the status line names it: a folder gets no size.
+
+    The size is here because a send that the Edge refuses is worth reading
+    against what the inbox ends up holding - see
+    :meth:`Controller._sent_note`.
+    """
+
+    text = item["name"]
+    if item["filetype"] != 0:
+        text += f" ({item['filesize']} bytes)"
+    return text
+
+
 def _icon_roots() -> list[Path]:
     """Where an installed ``edge-caching.png`` can be, likeliest first.
 
@@ -276,11 +290,29 @@ class Controller:
             device.get_file(wanted[0]["item_id"], path)
         finally:
             device.close()
-        rows = self.set_device(LocationsFile.read(path))
-        line = f"{rows} saved locations read from {self.device_name}"
+        file = LocationsFile.read(path)
+        rows = self.set_device(file)
+        # the shape of what was read is part of the line: a read that showed
+        # fewer rows than the file holds records, a file this module could not
+        # walk to its end, or a name held twice are all things the user has to
+        # be able to see on the screen, because each is a saved location that
+        # would otherwise sit on the unit and never reach the table.
+        line = (f"{rows} saved locations read from {self.device_name} "
+                f"({os.path.getsize(path)} bytes)")
+        if file.notes:
+            line += " | " + "; ".join(file.notes)
+        repeats = file.duplicate_names()
+        if repeats:
+            line += (f" | {len(repeats)} name(s) this file holds more than once: "
+                     + ", ".join(repeats[:5]))
+        held = sum(1 for row in self.table.rows if row.device is not None)
+        if held != rows:
+            line += (f" | {rows} records became {held} row(s): this file holds "
+                     f"the same name more than once, and the table has one row "
+                     f"per name")
         if self.inbox:
             line += (" | inbox holds: "
-                     + ", ".join(item["name"] for item in self.inbox))
+                     + ", ".join(_describe(item) for item in self.inbox))
         return line
 
     def inbox_holds_saved_locations(self):
@@ -360,16 +392,31 @@ class Controller:
             device.close()
         return removed
 
-    @staticmethod
-    def _sent_note(removed: list, backup) -> str:
+    def _sent_note(self, removed: list, backup, local_path: str) -> str:
         """The end of a write run: the send, the delete, the old file's name.
 
         Three facts on one line, because the status line is all the window
         has: by decision the run ends here - the file was rendered, re-parsed
         and CRC-checked before it was sent, and the delete was verified in the
         same session, so nothing re-reads the unit to confirm the boot took it.
+
+        A fourth clause appears only when the inbox disagrees with the send.
+        The listing is re-read inside the same session, so an inbox that no
+        longer holds the name, or holds it at a different length, is worth
+        saying out loud: it is the only sign this window has that a push did
+        not land, and by decision nothing here opens a second session to look.
         """
 
+        sent = os.path.getsize(local_path)
+        landed = [item for item in self.inbox if item["name"] == DEVICE_FILE]
+        if not landed:
+            odd = (" | inbox holds no Locations.fit after the send: not proof "
+                   "the device took the file")
+        elif landed[0]["filesize"] != sent:
+            odd = (f" | inbox holds {DEVICE_FILE} as {landed[0]['filesize']} "
+                   f"bytes, {sent} were sent: read what was sent back by hand")
+        else:
+            odd = ""
         return ("sent"
                 + " | "
                 + (f"deleted object {'/'.join(map(str, removed))}"
@@ -378,7 +425,27 @@ class Controller:
                 + (f"old file kept as {backup.name}"
                    if backup else
                    "no backup: this session read no device file")
-                + " | unplug the Edge to index the file")
+                + " | unplug the Edge to index the file"
+                + odd)
+
+    def _push_after_delete(self, path: str, backup) -> list:
+        """Delete, then push - and say what the delete already cost if this fails.
+
+        A push this Edge refuses happens *after* the unit's own file is gone,
+        so a failure is not merely "nothing happened": the way back is the
+        backup this run took, sent over the same route once the cable is out.
+        The named backup is the whole point of the message.
+        """
+
+        try:
+            return self._delete_then_push(path)
+        except (DeviceError, FitError) as error:
+            if backup is None:
+                raise
+            raise sync.SyncError(
+                f"{error} | the device's own file was deleted before the push: "
+                f"unplug the Edge, then send {backup.name} back with Restore "
+                f"backup") from error
 
     def apply(self):
         """Send the file this table describes: delete the unit's, then push.
@@ -394,9 +461,9 @@ class Controller:
                                  "first")
         path = self.pending[1]
         backup = self.backup_device_file()
-        removed = self._delete_then_push(path)
+        removed = self._push_after_delete(path, backup)
         self.pending = None
-        return self._sent_note(removed, backup)
+        return self._sent_note(removed, backup, path)
 
     def backup_device_file(self):
         """Copy the file this session read from the unit into the backup store.
@@ -435,9 +502,9 @@ class Controller:
 
         self.read_backup(path)  # refuses a stored file that does not add up
         backup = self.backup_device_file()
-        removed = self._delete_then_push(path)
+        removed = self._push_after_delete(path, backup)
         self.pending = None
-        return self._sent_note(removed, backup)
+        return self._sent_note(removed, backup, path)
 
 
 class App:
@@ -795,7 +862,10 @@ class App:
             self.report(f"prepared locally: {path}")
             self.report(self.c.apply())
         except (sync.SyncError, DeviceError, FitError) as error:
-            self.report(f"apply refused: {error}")
+            # a refusal is the table's; a failure came after the unit's file
+            # was deleted, so the line says which: the message itself names the
+            # backup to send back, and the bytes that were offered stay on disk
+            self.report(f"apply failed: {error}")
             return
         self.set_sent()
 

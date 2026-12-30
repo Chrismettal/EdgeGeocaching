@@ -107,6 +107,14 @@ what looked blurry in the taskbar. `magick`'s own resize is the wrong tool for
 the same reason - it blurs an already-rasterised image instead of re-drawing
 the vector.
 
+What the mark is now, and why: a **hexagon** badge with a cache box in it, in
+the window's palette - `#282a36` inside a `#44475a` border, the box `#50fa7b`.
+The light-blue diamond that used to sit behind the box is gone: at small sizes
+it read as `#8be9fd`, the colour the table uses for a saved location that
+*stays*, and the two clashed. Any change to the SVG means re-running the loop
+above and reading the counts again: the redraw came out 57 colours at 16x16
+and 418 at 256x256.
+
 At runtime `edge_caching.gui.install_icon` hands **every** size it finds to
 `wm iconphoto ... -default`, so the window manager takes the one that fits the
 screen DPI. Two measured details of that call on this Tk:
@@ -164,6 +172,31 @@ Artifacts a run leaves behind, all readable without touching the device:
   `~/.local/share/edge-caching` (or `$XDG_DATA_HOME`/edge-caching), at most 10
   kept, named `2026-12-06-1510-before-20caches.fit` so the picker sorts by time;
 * the device dumps under `_gitignored/device-run/`.
+
+### Reproducing a report that is not understood yet
+
+A report about the device is worth a device run, not a guess, and the run
+now prints enough to be read on the screen. Start the app from a terminal so
+libmtp's own side of a transfer is visible:
+
+```sh
+EDGE_CACHING_MTP_DEBUG=1 python3 -m edge_caching
+```
+
+Then do the loop the report describes - **Read from Edge**, import the list,
+uncheck rows, **Apply**, confirm - and read the status line: it carries the
+bytes the app offered, libmtp's error stack, what the inbox held after the
+failure, and the backup to send back if the delete already happened. Anything
+it says about the file this app wrote can be checked without the unit: the
+candidate `.fit` is kept, so open a Python prompt in this repository and read
+it back - `LocationsFile(open(path, "rb").read())` gives `problems`, `notes`,
+the record count, and every record's fields and bytes.
+
+For a file the unit sent, the same check runs on the dump: parse it message by
+message and compare. `notes` non-empty means this module stopped somewhere in
+that block, and that is the finding a missing-saved-location report needs; an
+empty `notes` and a record count that is one per saved location means the file
+was read whole and the cause lies elsewhere.
 
 ## The diagrams in `doc/`
 

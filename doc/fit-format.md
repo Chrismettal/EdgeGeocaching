@@ -21,11 +21,25 @@ dependency here.
   both CRC values is `0x0000`. That last property is the self-check the app
   runs before every write, and it is what makes a no-SDK writer possible.
 * The data block opens with **definition messages**: one per message type the
-  file uses, listing every field as id, size and type. The app re-reads the one
-  for message 29 and refuses a file that declares the fields anywhere other
-  than where they were measured, rather than writing into a layout it has not
-  seen. A unit with no saved locations at all declares no message 29 (its
-  `Locations.fit` is 110 bytes and holds only the file identity messages).
+  file uses, listing every field as id, size and type. A data message carries
+  no length of its own: its size is the sum of the field sizes its definition
+  gives it, which is why the block is read **message by message** - the reader
+  walks it, and every message it is not a saved location (the identity messages
+  and their definitions, anything of a type this app does not use) travels back
+  out byte for byte in the file's own order. Earlier code located records by
+  scanning for the record's first five bytes; that walk stopped at the first
+  record whose frame did not match and left everything after it unread, so a
+  saved location could sit on the unit and never reach the table. Nothing is
+  scanned for now.
+* The app re-reads the definition for message 29 and refuses a file that declares
+  the fields anywhere other than where they were measured, rather than reading
+  records through a layout it has not seen. A unit with no saved locations at
+  all declares no message 29 (its `Locations.fit` is 110 bytes and holds only
+  the file identity messages), and a file this app writes follows the same
+  rule in both directions: **with records it carries that definition, with
+  none it carries nothing under it.** The definition is the unit's own 42
+  bytes, reproduced from the field list measured on the unit, so a file this
+  app makes for an empty unit is the shape the unit itself writes.
 * The header and the `FILE` / `FILE_CREATOR` identity messages carry the unit's
   identity (product 4440, `garmin_product` `edge_1050`, `type` 8,
   `manufacturer` `garmin`, `software_version` 3322 - the firmware). A written
@@ -60,17 +74,31 @@ invented for them.
 
 ## What the app writes
 
-* New records are **copies of a record from the device's own file** with only
-  Name, latitude, longitude and Description overwritten, so the bytes it emits
-  are known-accepted bytes. The app refuses to invent record bytes.
-* Field 3 (the icon) is parsed for reports and **never written**: a probe that
-  pushed 0, 1, 2, 4, 8, 16, 32 and 80 drew different map symbols, including an
-  elephant and an airport, so re-using those values for caches would falsify
-  the map. A record keeps the value it was copied with.
+* A record the unit already holds is **copied and edited**: Name, latitude,
+  longitude and Description (field 6) are overwritten and every other byte
+  travels from the device's record.
+* A record the unit does not hold is **written from scratch** at the measured
+  layout, and the file it goes into is given the definition message
+  :func:`edge_caching.fit.record_definition` reproduces. Nothing in such a
+  record is invented: the fields this app has no meaning for carry the bytes
+  measured identical in every `Locations.fit` read from this unit - field 253
+  `1165490472`, field 18 sixteen `0xFF`, fields 4, 5 and 17 `0xFF`, field 21
+  `1` - and requiring a record to copy first meant a unit with nothing saved
+  could never be given its first caches.
+* Field 3 (the icon): a copied record keeps whatever it had; a record written
+  from scratch has to carry something, and it carries the **81** the unit
+  writes for its own caches. Values other than that draw symbols the map
+  reserves for its own purposes - a probe pushed 0, 1, 2, 4, 8, 16, 32 and 80
+  and the map drew an elephant, an airport and others - so the app never
+  re-points that field of a record it took from the unit.
 * Description is UTF-8 in 50 bytes; long cache names are cut at the byte edge
   and never mid-character. Matching never reads this field.
-* Field 254 is the record's position; the unit renumbers it in its own order
-  when it takes a file, so the app never relies on ids surviving.
+* Field 254 is **never rewritten**. A record copied from the unit keeps its
+  own bytes there, even when the row ends up elsewhere in the file, which
+  means a written file can repeat an index or leave a gap in it. Measured: the
+  unit absorbed the app's own files whose records all carried `0` there
+  without complaint, and it renumbers the field to its own order when it
+  indexes the file, so nothing downstream reads it.
 
 ## What the file looks like after a push
 

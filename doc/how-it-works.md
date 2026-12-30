@@ -153,6 +153,15 @@ the status line, never as an error.
   file is rendered, re-parsed and CRC-checked again before it is offered.
 * **No geocache code in the list**, and the pseudo-codes above.
 
+Nothing is refused for the unit having **no saved location to copy a record
+from**: a record this app needs and the unit does not have is written from the
+measured layout, and the file gets the definition message for it - the unit's
+own bytes, reproduced rather than invented. So a unit whose
+`Locations.fit` is empty - the 110-byte file a fresh Edge holds - can be given
+its first caches, and the whole list can be pushed to a unit that never had
+one. The read gate above is unaffected: Apply still requires a **Read from
+Edge** first, so a plan is always made against the file the unit really holds.
+
 ## Apply, and the unplug that finishes it
 
 See [the flow diagram](sync-flow.svg) for the shape; the three steps are:
@@ -173,6 +182,24 @@ re-reads it on a timer: reading the unit seconds after a replug has crashed
 the Edge. One explicit session per button press. After the push the run simply
 ends - the file sent is the file that was checked before sending, and the
 device is not read back to confirm the boot.
+
+When a send fails, the one status line carries what the next step needs:
+the byte count the app offered and the local file it kept, libmtp's own
+error stack, what the inbox held when it was listed again inside the same
+session, and - since the delete already happened - the name of the backup to
+send back with **Restore backup**. A send that looks fine is checked the same
+way: if the inbox no longer holds `Locations.fit`, or holds it at a different
+length than the bytes sent, the line says so. To see libmtp's own trace of a
+refused command, start the app from a terminal with
+`EDGE_CACHING_MTP_DEBUG=1` in the environment. The details, and what is still
+unexplained about a refused publish, are in
+[device-mtp-notes.md](device-mtp-notes.md).
+
+A read reports the file it read the same way: its byte size, and anything the
+reader had to leave out. A device file holding one Name twice collapses to one
+row - the table has one row per geocache code - so the line says when the file
+held more records than the table has rows, rather than letting a saved location
+disappear from the screen without a word.
 
 ## Backups
 

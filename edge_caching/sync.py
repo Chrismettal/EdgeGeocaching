@@ -206,7 +206,9 @@ class Table:
         in no list travels as the device's own bytes, so the fields whose
         meaning is unknown and the icon index survive untouched; a row the lists
         state is rewritten from those values, which is what lets a moved point
-        and a missing Comment land.
+        and a missing Comment land; a row no record holds is **written from
+        scratch** at the measured layout, so a unit with nothing saved, or a
+        code the unit has never held, needs no record to copy first.
         """
 
         device = self.device_file
@@ -219,20 +221,26 @@ class Table:
             raise SyncError(
                 f"the table holds {len(included)} saved locations and the app "
                 f"stops above {CAPACITY}")
-        template = device.records[0] if device.records else None
-        if template is None and any(row.device is None for row in included):
-            raise SyncError(
-                "the device's Locations.fit holds no saved-location record to "
-                "copy from; the app will not invent a record layout")
         records = []
-        for row in included:
+        for index, row in enumerate(included):
             if row.device is not None and not row.from_list:
                 records.append(row.device)  # the unit's bytes, unchanged
                 continue
-            base = row.device if row.device is not None else template
-            records.append(SavedLocation.parse(
-                base.edit_to(row.code, row.lat, row.lon,
-                             description=row.description), device.layout))
+            if row.device is not None:
+                # the unit holds the code and a loaded list states it: rewrite it
+                records.append(SavedLocation.parse(
+                    row.device.edit_to(row.code, row.lat, row.lon,
+                                       description=row.description),
+                    device.layout))
+            else:
+                # nothing on the unit to copy: the record is written from the
+                # measured layout, which is what lets a unit with an empty
+                # Locations.fit - or a list naming a code it never held - be
+                # given caches. Nothing is invented: see RECORD_DEFAULTS, and
+                # the definition message this module can emit itself.
+                records.append(SavedLocation.make(device.layout, row.code,
+                                                  row.lat, row.lon,
+                                                  row.description, index))
         payload = device.render_with(records)
         result = LocationsFile(payload, device.path)
         if result.problems:

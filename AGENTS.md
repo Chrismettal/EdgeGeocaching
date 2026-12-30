@@ -556,8 +556,18 @@ this repository and do not copy its contents into files that are intended to be 
   **field `6` 50-byte string @69 = Description** (empty in the unit's own records)
   | field `17` u8 @119 = `0xFF` | field `21` u8 @120 = 1.
   The empty 110-byte `Locations.fit` declares no message 29 at all. The app re-reads
-  that definition (`fit._layout_of`) and refuses a file whose message 29 puts the
-  fields elsewhere, instead of writing into a layout it has not seen. The file's
+  that definition (`fit._layout_from`) and refuses a file whose message 29 puts the
+  fields elsewhere, instead of reading records through a layout it has not seen.
+  **Writing** needs no template and no read-back first, decided this round: the
+  app authors a record and its 42-byte definition message from `fit.RECORD_FIELDS`
+  and `fit.RECORD_DEFAULTS`, and those bytes are not guesswork - that definition
+  is byte-identical in every file read from this unit, and re-authoring each
+  record of every local sample from its parsed values came out byte-identical
+  (50 records over 24 files). A file with records carries a message-29
+  definition: the unit's own when it had one, the emitted one when it had none
+  (the empty unit file has none, so a unit with nothing saved can still be
+  given its first caches). A file with no records carries no definition, which
+  is the shape of the unit's own 110-byte empty file. The file's
   `FILE` and `FILE_CREATOR` messages carry the unit's identity (product 4440,
   `garmin_product` `edge_1050`, `type` 8, `manufacturer` `garmin`,
   `software_version` 3322 = the firmware) and the header's `profile_version` tracks
@@ -566,13 +576,54 @@ this repository and do not copy its contents into files that are intended to be 
 - Icon, measured and rejected: field `3` (u16 @63) **is** the icon index - a
   probe pushed 0, 1, 2, 4, 8, 16, 32 and 80 there and the map screen drew
   different symbols for those records, while the 81 the unit writes for itself
-  is the cache box. Decided: the app **never writes field `3`** - the other
-  values are symbols the map reserves for its own purposes (an elephant, an
-  airport), so re-using them for caches would falsify the map. The field is
-  parsed for reports and travels unchanged with the record it was copied from.
-  After the probe, a cleanup file set every record back to 81 and went through
-  delete + inbox push. Custom POI icon kits (POI Loader `.ovk`/`.ovl` BMP sets)
-  are a different subsystem from saved locations and do not apply to this file.
+  is the cache box. Decided: the app **never re-points field `3` of a record it
+  took from the unit** - the other values are symbols the map reserves for its
+  own purposes (an elephant, an airport), so re-using them for caches would
+  falsify the map, and the field travels unchanged with the record it was copied
+  from. A record this app **creates** has to carry something there, and it
+  carries the unit's own 81. After the probe, a cleanup file set every record
+  back to 81 and went through delete + inbox push. Custom POI icon kits (POI
+  Loader `.ovk`/`.ovl` BMP sets) are a different subsystem from saved locations
+  and do not apply to this file.
+- Field `254` is never rewritten either: a record copied from the device keeps
+  its own bytes there, so a file this app writes can repeat an index or leave a
+  gap in it. Measured: the app's own files pushed to this unit carried duplicated
+  indices (`0,1,0,0…`) and were absorbed without complaint, and the unit renumbers
+  the field to its own order when it indexes the file, so nothing downstream
+  reads it. Records the app **creates** carry their position there.
+- Parsing rule, decided with the "no read-back needed" round: `fit.py` walks the
+  data block **message by message** - a definition message (header byte bit
+  `0x40`) states its message id and each field's `(id, size, type)`, and a data
+  message's length is the sum of its definition's field sizes. Every message that
+  is not a saved location travels back out byte for byte in the file's own
+  order, and a data message with no definition to size it ends the walk: the
+  rest is kept verbatim and the reason is put in `LocationsFile.notes` for the
+  status line. The old scan for the record's five-byte frame is gone - it
+  stopped at the first record whose frame did not match and left everything
+  after it unread, which is the leading suspect for the "saved locations on the
+  unit are missing from the table" report.
+- Table identity, measured consequence to keep visible: the table has **one
+  row per Name**, so a device file holding one code twice shows fewer rows than
+  it has records. Nothing was measured that produces such a file, so nothing is
+  repaired; what `read_device` must do instead is say so - the file's byte size,
+  its record count, any unread message range from `notes`, any Name the file
+  holds more than once, and `N records became M row(s)` when the two differ. A
+  read whose line says that is a saved location the user can now see is not
+  reaching the table, instead of one that vanished silently.
+- Publish failure diagnostics, decided this round while the report is open: a
+  failed send names the byte size it offered and the local file's path
+  (`sending Locations.fit (2572 bytes, /tmp/…) to folder 43`), and the line
+  `LIBMTP` returns is already appended verbatim. A push that fails **after** the
+  delete names the backup to send back - the unit's file is gone by then, so
+  the recovery is spelled out on the status line. After a failed send the inbox
+  is re-listed **in the same session** and what it holds is appended: a half
+  object is the only sign this window has that a push did not land. A send that
+  did succeed now also checks that the inbox holds `Locations.fit` at the byte
+  size that was sent, and says so when it does not. `EDGE_CACHING_MTP_DEBUG=1`
+  in the environment turns on libmtp's own PTP/USB trace (`LIBMTP_Set_Debug(0xFF)`
+  before `LIBMTP_Init`) on the process's stderr, so a run started from a terminal
+  shows the library's side of a refusal. None of this is a second status line:
+  everything shares the one line, and none of it re-reads the unit.
 - Description is field `6`, 50 bytes, zero-padded, UTF-8, and measured on the
   screen: it is what the saved location shows as **Comments**, cache names with
   umlauts and all. Decided: **every** record the app writes carries the list's
@@ -697,6 +748,16 @@ this repository and do not copy its contents into files that are intended to be 
   desktop makes of that name cannot be measured headless, since under Xvfb
   Tk maps no X window at all (measured: `xwininfo -tree -root` gives the root
   window `0 children`), so the taskbar is checked by eye.
+- The mark itself, redrawn this round at the user's request: the light-blue
+  diamond that used to sit behind the cache box is **gone** (it clashed with the
+  table's green, and `#8be9fd` is the row colour for *stays*), the rounded square
+  became a **hexagon** with the same `#44475a` border on the same `#282a36`
+  backing, and the green cache box got larger (34x28 in the 64-unit drawing where
+  it was 28x23). Still this repository's own drawing in the window's palette, so
+  no attribution line is owed. **The whole raster ladder was rebuilt from the new
+  SVG**, not resized: `rsvg-convert -w N -h N` into 16, 32, 48, 64, 128 and
+  256, and `magick identify -format %k` is the check that no size came back an
+  upscale (57 colours at 16x16, 418 at 256x256).
 - `CONTRIBUTING.md` states the device gate in the current sync model's terms
   (the table and its Keep box), not the old pocket-query wording: nothing may
   delete a saved location just because the loaded list omits it.
@@ -722,6 +783,21 @@ reference directory.
 - The real capacity limit: **Parked by decision** - 100 saved locations is the
   cap in force (see the Capacity decision), the ceiling is not being measured
   and the app's refusal is what the user wants.
+- Three device reports are open and **not reproduced**, so nothing was fixed
+  for them by guessing: (a) saved locations missing from the table after a
+  read, even ones this app wrote; (b) deleting more than ~90% of the read
+  list refused at publish with a byte-range-shaped error; (c) deleting the
+  whole list refused at publish. All 24 `Locations.fit` files kept under
+  `_gitignored/device-run/` parse message by message and round-trip byte-
+  identical through the writer, so none of the three is reproducible from the
+  local artifacts. The diagnostics in the Publish failure diagnostics bullet
+  exist to capture them: run a GUI session from a terminal with
+  `EDGE_CACHING_MTP_DEBUG=1`, do read -> load list -> uncheck the rows ->
+  Apply, and paste the status line - it now carries the byte count, the record
+  count, libmtp's own error stack, what the inbox held after the failure and
+  the backup to restore. For (a) the line also says when the file's record
+  count and the table's row count differ, which is the duplicate-Name route.
+  The old frame-scan parse was the leading suspect for (a) and is gone.
 
 ## Contribution rules
 

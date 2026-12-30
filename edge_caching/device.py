@@ -74,6 +74,26 @@ def _load_libmtp():
     raise DeviceError("libmtp is not installed (package libmtp)")
 
 
+def _mtp_debug(lib):
+    """libmtp's own diagnostics, on only when the user asks for them.
+
+    A send that the device refuses needs libmtp's side of it, which this app
+    otherwise keeps to the one error-stack line: with ``EDGE_CACHING_MTP_DEBUG``
+    set in the environment the library's own PTP and USB trace goes to this
+    process's stderr, so a run started from a terminal shows what was asked and
+    what came back. Set before ``LIBMTP_Init``, so the library's startup lines
+    are in it too. Off by default: it is a knob for a failed publish, not a
+    second status line.
+    """
+
+    if not os.environ.get("EDGE_CACHING_MTP_DEBUG"):
+        return
+    setter = lib.LIBMTP_Set_Debug
+    setter.restype = C.c_int
+    setter.argtypes = [C.c_int]
+    setter(0xFF)  # LIBMTP_DEBUG_ALL in the header: PTP, playlists, USB, data
+
+
 class _FileStruct(C.Structure):
     pass
 
@@ -155,6 +175,7 @@ class Device:
 
         _libc_setlocale_utf8()
         lib = _load_libmtp()
+        _mtp_debug(lib)  # only the sessions: the unplug poll stays quiet
         lib.LIBMTP_Init()
 
         array, count = _detect_raw_devices(lib)
@@ -355,13 +376,18 @@ class Device:
         meta.parent_id = parent_id
         meta.storage_id = storage_id
         meta.filename = os.fsencode(remote_name)
-        meta.filesize = os.path.getsize(local_path)
+        meta.filesize = size = os.path.getsize(local_path)
         meta.modificationdate = int(os.path.getmtime(local_path))
         meta.filetype = FTYPE_UNKNOWN
         meta.next = None
+        # the byte count and the local file are in the failure line on purpose:
+        # a publish this Edge refuses is worth reading against the bytes that
+        # were offered, and the file is kept, so both stay available after the
+        # run - see the status line the GUI builds from this message.
         self._check(
             fn(self.dev, os.fsencode(local_path), C.pointer(meta), None, None),
-            f"sending {remote_name} to folder {parent_id}")
+            f"sending {remote_name} ({size} bytes, {local_path}) to folder "
+            f"{parent_id}")
 
     def delete_object(self, object_id):
         """Delete one object. The proof it went is the caller's re-list."""

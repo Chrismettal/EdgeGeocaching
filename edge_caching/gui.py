@@ -41,6 +41,12 @@ Why the shape is this way (measured facts and decisions, see ``AGENTS.md``):
   debug box that held them is gone by decision, so no report is multi-line and
   nothing the window says needs scrolling. Why the write takes the route it
   does lives in ``doc/how-it-works.md``, not in the window.
+* A saved location can also be written **out** to a ``.gpx`` of its own, one
+  row at a time: right-clicking a row opens a menu over it, the desktop's own
+  tool picks the folder, and the file carries the code, the point and the
+  Comments text the unit holds - nothing a list would have rewritten, and
+  nothing the unit does not know. Decided with the feature: individual files
+  only, so no click can quietly produce a folder of them.
 * The window is **always dark**: tkinter has no dark mode to turn on (Tk 8.6's
   themes are all light, and Tk 9.0's ``appearance`` attribute does nothing on
   X11), so :mod:`edge_caching.theme` draws the whole window in Dracula's
@@ -54,6 +60,11 @@ Why the shape is this way (measured facts and decisions, see ``AGENTS.md``):
   several files in one dialog, because one session may plan a pocket-query
   ``.gpx``, a ``.loc`` list and a single cache download together. Cancel
   is reported on the status line, never as an error.
+* A row can also be written **out**: right-click opens a menu over it, whose
+  one item asks for a folder and saves that saved location as a single-cache
+  ``.gpx`` of its own - the code, the point and the Comments text the unit
+  holds, nothing invented. One row per run by decision, no **Export** button,
+  and no device session: the table's data is what is written.
 """
 
 from __future__ import annotations
@@ -68,7 +79,7 @@ import tkinter as tk
 from tkinter import ttk
 from tkinter import font as tkfont
 
-from . import backups, picker, sync, theme
+from . import backups, gpx, picker, sync, theme
 from .device import Device, DeviceError, edge_on_bus
 from .fit import FitError, LocationsFile
 from .lists import ListError
@@ -266,6 +277,34 @@ class Controller:
     def prompt(self) -> str:
         return self.table.prompt()
 
+    # --- one saved location out to disk ---------------------------------
+
+    def save_gpx(self, index: int, folder: str) -> tuple:
+        """One row of the table as a ``.gpx`` file of its own, written to disk.
+
+        Only a row the **unit** holds exports, and what is written is the
+        device's own record - its Name, point and Comments - not the values a
+        loaded list would have rewritten: the point of the export is to keep
+        what is on the Edge, and a row that only a list names is a cache that
+        is already a file in the user's hands. Decided with the feature, one
+        row per run: there is no "export the table" action, because a whole
+        folder of files made by a click nobody looked at is what the Keep box
+        exists to prevent. No MTP session is opened: this writes the table's
+        data, nothing is read from or sent to the device.
+        """
+
+        rows = self.table.rows
+        if not 0 <= index < len(rows):
+            raise sync.SyncError("no such row: the table changed under the click")
+        row = rows[index]
+        if row.device is None:
+            raise sync.SyncError(
+                f"{row.key} is not on the device: it came from {row.source}, "
+                "a file you already have")
+        return gpx.write_cache(folder, row.device.code or row.device.name,
+                               row.device.lat, row.device.lon,
+                               row.device.description)
+
     # --- device ------------------------------------------------------------
 
     def read_device(self):
@@ -313,6 +352,10 @@ class Controller:
         if self.inbox:
             line += (" | inbox holds: "
                      + ", ".join(_describe(item) for item in self.inbox))
+        if rows:
+            # where the one route out of the window is, since the status line
+            # is the only place the window can say it
+            line += " | right-click a row to save it as a .gpx"
         return line
 
     def inbox_holds_saved_locations(self):
@@ -558,6 +601,18 @@ class App:
         # the tree, not the rows, decides how much slack the columns share out,
         # so a resize re-measures them: the headings keep spanning the window
         self.tree.bind("<Configure>", lambda event: self.fit_columns())
+        # one saved location out to disk as a ``.gpx`` of its own. The route
+        # is a menu over the row under the cursor, because the export was
+        # decided individual-only: no button, so nothing is greyed out, no
+        # count is promised, and the action cannot be pressed by accident
+        # while a folder of files is being made by hand. Left click stays the
+        # Keep box, right click opens this. ``tk_popup`` waits for the pick,
+        # like the desktop dialogs do; dismissing the menu selects nothing.
+        self.picked = None
+        self.row_menu = tk.Menu(root, tearoff=0)
+        self.row_menu.add_command(label="Save this row as .gpx",
+                                  command=self.save_gpx)
+        self.tree.bind("<Button-3>", self.on_right_click)
 
         # --- the buttons: read the unit first, then the lists -------------
         # Import, Apply and Restore start greyed out: the window itself enforces
@@ -684,6 +739,58 @@ class App:
         self.render_table()
         # the toggle line already carries the counts, so it needs no suffix
         self.report(line)
+
+    def on_right_click(self, event):
+        """Right click over a row: the menu that saves that one row.
+
+        The row is remembered, not selected: the tree was built
+        ``selectmode="none"`` so a click never paints a row (see where the tree
+        is made), and this action must not change what the table means anyway.
+        The item goes grey over a row that only a loaded list names, so the
+        folder dialog never opens for a row there is nothing to save.
+        """
+
+        row_id = self.tree.identify_row(event.y)
+        if not row_id:
+            return
+        self.picked = int(row_id[1:])
+        self.row_menu.entryconfig(
+            0, state="normal" if self.c.table.rows[self.picked].device
+            else "disabled")
+        try:
+            # tk_popup waits for the pick, the way the desktop dialogs wait:
+            # one session per action, no threads, and dismissing the menu
+            # selects nothing, so nothing is written
+            self.tree.tk_popup(event.x, event.y, self.row_menu)
+        finally:
+            self.row_menu.unpost()
+
+    def save_gpx(self):
+        """**Save this row as .gpx**: the folder is asked for, one file written.
+
+        Asked every time by decision: there is no fixed export folder, so the
+        user says where their archive lives, and one dialog is cheaper than a
+        store to explain. No confirmation follows the folder pick - writing a
+        file where the user just pointed is the asked-for action, and an
+        existing file of that name is replaced by decision, so the status
+        line says which of the two happened and names the file it wrote.
+        """
+
+        index, self.picked = self.picked, None
+        if index is None:
+            return
+        folder = picker.pick_folder("Save this saved location (.gpx)")
+        if not folder:
+            self.report("not saved: no folder chosen")
+            return
+        try:
+            path, replaced = self.c.save_gpx(index, folder)
+        except (sync.SyncError, OSError) as error:
+            self.report(f"not saved: {error}")
+            return
+        self.report(f"saved {path}"
+                    + (" | replaced a file that was already there"
+                       if replaced else ""))
 
     def set_link(self, text: str) -> None:
         """Put one of the four texts on the label, with its colour."""

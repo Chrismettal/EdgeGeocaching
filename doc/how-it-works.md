@@ -103,6 +103,48 @@ last wins, and the row's **From** column says which file its values came
 from. Rows show the code, cache name, latitude, longitude and source file;
 the column widths are measured against their content on every redraw.
 
+## Saving one saved location back out as a `.gpx`
+
+A row of the table can be written **out** as a file of its own: right-click the
+row, the desktop's own tool asks for a folder, and one file appears in it. This
+is the only export the window has, and it is deliberately one row at a time:
+a whole folder of files made by a single click nobody looked at is exactly
+what the Keep box exists to prevent, so there is no "export the table" button
+and no count promised.
+
+The file is shaped like geocaching.com's own individual-cache download, and
+carries only what the device actually holds: the point, the geocache code, and
+the Comments text split back into cache name and uploader. No cache type,
+difficulty, terrain, container, description, hint or log entry is written -
+this app never reads any of those, so the export would be inventing them.
+Coordinates are written with the six decimals every `.gpx` this app reads
+carries, which is the site's own rounding: ~2 cm, and the reason coordinates
+carry no identity here anyway (see [fit-format.md](fit-format.md)).
+
+* **The file name is `<code> - <cache name>.gpx`** - the code first, because
+  it is the identity and two files can never collide, and the cache name after
+  it, because a folder of bare codes is unreadable. Umlauts and spaces survive;
+  a `/` and the characters that make a file a shell's problem become `-`, and
+  a name longer than 80 characters is cut for the file name only - the full
+  text is always inside the file.
+* **An existing file of that name is replaced**, and the status line says so,
+  because the point of the export is to refresh a file you already keep.
+* **The file holds what the unit holds**, not what a loaded list would have
+  rewritten: the read's own Name, point and Comments. A row that only a list
+  names cannot be exported - the file it came from is already in your hands -
+  and its menu item is grey instead.
+* The export opens **no session on the device** and touches nothing on it, so
+  it is available whenever the table has rows: after a read, and still in
+  `List sent, unplug Edge`.
+* Reading the file back with **Import List** gives the same code, the same
+  point and byte-identical Comment text - that round trip is how the shape was
+  checked, over every record of every device file kept on the development
+  host. Two caveats come out of it, both about what GPX can hold: a Description
+  with spaces at either end comes back stripped, because every GPX reader
+  trims element text, and a device row whose Name is not a geocache code
+  exports fine (the point is worth keeping) but re-imports as a point this app
+  refuses to make a row from, since it never guesses a code.
+
 ## Confirmation, and what Apply says
 
 Nothing is written to the device until the table has been looked at and you
@@ -117,10 +159,11 @@ rows are red, and the route is written up in this section and in
 an imported list, a refusal - is the one line under the buttons, replaced by
 the next action.
 
-The question itself, and both file pickers, are drawn by **your desktop's own
-dialog tool** - `kdialog` on KDE, `zenity` on GNOME - so they look like the rest
-of your desktop and follow its theme; tkinter's dialog is only the fallback
-when neither is installed. Closing a dialog without choosing reads as "no" on
+The question itself, the two file pickers and the folder picker the `.gpx`
+export opens are drawn by **your desktop's own dialog tool** - `kdialog` on
+KDE, `zenity` on GNOME - so they look like the rest of your desktop and follow
+its theme; tkinter's dialog is only the fallback when neither is installed.
+Closing a dialog without choosing reads as "no" - or "no folder chosen" - on
 the status line, never as an error.
 
 ## Run refused rather than run

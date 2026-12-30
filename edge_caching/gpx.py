@@ -7,6 +7,17 @@ the document's own ``<metadata>`` - never read). A file's extension is no
 part of this decision: :func:`edge_caching.lists.read_list` dispatches on the
 root element, so ``<gpx>`` lands here whatever the name says.
 
+This module also **writes** one saved location back out as a single-cache
+``.gpx`` (see :func:`write_cache`), because the export has to be readable by
+the same rules that made the import work: the code goes in the ``<wpt>``'s
+``<name>``, the cache name and the uploader go in the Groundspeak block, joined
+again as ``<cache name> by <uploader>`` - measured on the site's own
+individual-cache download, which puts the cache name in ``<urlname>`` and
+that same joined string in ``<desc>``. The round trip is the test:
+:func:`edge_caching.lists.read_list` of a file this module wrote gives back
+the same code, the same point to its 6 decimals, and byte-identical
+Description text.
+
 What is read, and what is not:
 
 * the geocache code is the ``<wpt>``'s ``<name>``, not an attribute of it as in
@@ -42,6 +53,10 @@ next to the real record on the device.
 """
 
 from __future__ import annotations
+
+import os
+import re
+from xml.sax.saxutils import escape
 
 from .fit import GC_CODE
 from .lists import Cache, GPX_NS, GSP_NS, ListError, no_caches
@@ -134,3 +149,141 @@ def read_gpx(root, path: str) -> tuple[list, list]:
                 "which is not a point")
     no_caches(caches, other, path)
     return caches, other
+
+
+# --- writing one location out ------------------------------------------
+
+#: The one string the two formats agree on, cut back into its two parts.
+#: ``rpartition`` splits at the **last** " by ", so a cache name that carries
+#: the word ("Set up by the lake by the river") keeps its own text whole and
+#: only the uploader comes off the end - the way the site's own ``<desc>``
+#: reads. A Comment with no " by " in it has the whole string as its name and
+#: no uploader, and nothing is invented for the part that is missing.
+SEPARATOR = " by "
+
+#: The six decimals every ``.gpx`` this app reads carries (the site's own
+#: ``<wpt>`` lat/lon, measured). That is 3 semicircles of rounding, so a file
+#: written here and pushed back later can move a point by ~2 cm: see the
+#: coordinate rule in ``AGENTS.md``, and why the identity is the code anyway.
+DECIMALS = 6
+
+#: The longest cache name a file name is allowed to carry. The full text is
+#: always in the file; this only keeps the name a file system can open - 255
+#: bytes is the ext4 limit, and a code and a separator are already there.
+NAME_LIMIT = 80
+
+
+def split_comment(text: str) -> tuple:
+    """``<cache name> by <uploader>`` as its two parts, "" when there is none.
+
+    A Comment with no separator in it is all name - a saved location whose
+    Comments field holds only a cache name, or only what the user typed.
+    """
+
+    head, found, tail = text.rpartition(SEPARATOR)
+    return (head, tail) if found else (text, "")
+
+
+def _xml(text: str) -> str:
+    """Text for an XML element: escaped, and control characters cut.
+
+    ``&``, ``<`` and ``>`` are what a cache name usually brings (a name like
+    ``Rock & Roll``); a control character cannot go in an XML file at all, so
+    it is dropped rather than written as something a reader would refuse.
+    """
+
+    return escape("".join(char for char in text if char >= " " or char == "\t"))
+
+
+def file_name(code: str, comment: str) -> str:
+    """The file name for one saved location: ``<code> - <cache name>.gpx``.
+
+    Decided with the export: the code first, because it is the identity this
+    app matches on and two files can never collide; the cache name after it,
+    because a folder of bare codes is unreadable. Umlauts and spaces survive -
+    the file system is UTF-8 and the device already displays cache names with
+    umlauts in its Comments field. What cannot survive is a ``/``, a NUL and
+    the other control characters, and the characters that turn a file name
+    into a shell's problem rather than the user's - ``\\``, ``<``, ``>``,
+    ``|``, ``"``, ``?`` and ``*`` - all replaced by ``-``, plus the head and
+    tail spaces and dots a file system will not carry; where the Comment has
+    no cache name, the code alone is the name.
+    """
+
+    name, _uploader = split_comment(comment)
+    name = re.sub(r"[\\/<>\|\""
+                  r"?\u0000-\u001f\u007f]", "-", name)[:NAME_LIMIT]
+    name = name.strip(" .")
+    stem = f"{code} - {name}" if name else code
+    return f"{stem}.gpx"
+
+
+def write_cache(folder: str, code: str, lat: float, lon: float,
+                description: str) -> tuple:
+    """One saved location as a ``.gpx`` of its own, written to ``folder``.
+
+    Shaped on the site's own individual-cache download, and only with the three
+    facts a saved location actually carries: the point, the code and the
+    Comment cut into name and uploader. So no ``<sym>``, ``<type>``, difficulty,
+    terrain or container is written - this app never reads a cache's type and
+    would be inventing one, and no description, hint or log entry exists in
+    the device's file to copy. An existing file of that name is replaced,
+    decided with the feature, and the caller reports which happened.
+
+    Returns ``(path, replaced)``: the file written, and whether one was already
+    there. A folder that cannot be written raises ``OSError``, which the window
+    puts on the status line like any other refusal.
+    """
+
+    path = os.path.join(folder, file_name(code, description))
+    return _write(path, _document(code, lat, lon, description))
+
+
+def _document(code: str, lat: float, lon: float,
+              description: str) -> bytes:
+    """The document's bytes: one ``<wpt>``, two namespaces, nothing else.
+
+    The default namespace is Topografix 1/0, as every file this app reads uses,
+    and ``gsp:`` is Groundspeak's block, so the file re-opens in
+    :func:`edge_caching.gpx.read_gpx` and in the site's own tools. ``<name>``
+    inside the waypoint is the code - the ``.gpx`` identity, see the module
+    docstring - and the ``<groundspeak:cache>`` element carries the name and
+    uploader one level below it, where the reader looks for them.
+    """
+
+    cache_name, uploader = split_comment(description)
+    fields = []
+    if cache_name:
+        fields.append(f"      <gsp:name>{_xml(cache_name)}</gsp:name>")
+    if uploader:
+        # both elements, as the site's own download writes them: the reader
+        # takes <owner> and falls back to <placed_by>, and other tools read
+        # <placed_by>, so neither is left out here
+        fields.append(f"      <gsp:placed_by>{_xml(uploader)}</gsp:placed_by>")
+        fields.append(f"      <gsp:owner>{_xml(uploader)}</gsp:owner>")
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<gpx xmlns="http://www.topografix.com/GPX/1/0"\n'
+        '     xmlns:gsp="http://www.groundspeak.com/cache/1/0" version="1.0"\n'
+        '     creator="Edge Caching">\n'
+        f'  <wpt lat="{lat:.6f}" lon="{lon:.6f}">\n'
+        f"    <name>{_xml(code)}</name>\n"
+        f"    <desc>{_xml(description)}</desc>\n"
+        + (f"    <urlname>{_xml(cache_name)}</urlname>\n" if cache_name else "")
+        + ("    <gsp:cache/>\n" if not fields else
+           "    <gsp:cache>\n" + "\n".join(fields) + "\n    </gsp:cache>\n")
+        + "  </wpt>\n</gpx>\n").encode("utf-8")
+
+
+def _write(path: str, payload: bytes) -> tuple:
+    """Write the file and say whether it replaced one.
+
+    The name comes from :func:`file_name`, so re-saving the same saved location
+    lands on the same file: an archive refreshed in place, never a folder full
+    of ``-2`` copies.
+    """
+
+    replaced = os.path.exists(path)
+    with open(path, "wb") as handle:
+        handle.write(payload)
+    return path, replaced

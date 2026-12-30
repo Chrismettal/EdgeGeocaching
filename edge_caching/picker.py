@@ -20,11 +20,16 @@ Picking several files at once is available on both tools - kdialog's
 ``--multiple`` with ``--separate-output``, zenity's ``--multiple`` with
 ``--separator`` (a pipe by default) - and that is the route the **Import List**
 button takes, so a pocket query, a ``.loc`` list and a single cache download
-can be chosen in one dialog.
+can be chosen in one dialog. Picking **one folder** is the other side of it:
+kdialog's ``--getdir`` prints the chosen directory, and this zenity has no
+``--directory-selection`` dialog of its own but does have ``--file-selection
+--directory`` ("Activate directory-only selection", measured in its own help),
+which is what the per-row ``.gpx`` export opens.
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 
@@ -106,6 +111,26 @@ def argv_question(title, text):
     return [ZENITY, "--question", "--title", title, "--text", text]
 
 
+def argv_getdir(title, start_dir=None):
+    """One folder, KDE's way: the chosen directory is printed, exit 0/1."""
+
+    return [KDIALOG, "--title", title, "--getdir",
+            str(start_dir or os.path.expanduser("~"))]
+
+
+def argv_directory_selection(title):
+    """One folder, GNOME's way.
+
+    Measured on this host's zenity 4.2.2: there is **no** ``--directory-
+    selection`` dialog in its help, and ``--file-selection`` carries
+    ``--directory``, "Activate directory-only selection" - that is the folder
+    pick. Like the file pickers it has no start-directory option, prints the
+    chosen path, and exits 0 pick / 1 cancel / 5 timeout.
+    """
+
+    return [ZENITY, "--file-selection", "--directory", "--title", title]
+
+
 def open_file(title, filetypes, start_dir=None):
     """Ask for one existing file: the path chosen, or "" when cancelled."""
 
@@ -150,6 +175,36 @@ def open_files(title, filetypes, start_dir=None):
                           errors="surrogateescape")
     return [line.strip() for line in done.stdout.splitlines()
             if line.strip()] if done.returncode == 0 else []
+
+
+def pick_folder(title, start_dir=None):
+    """Ask for one folder: the path chosen, or "" when cancelled.
+
+    Used by the per-row ``.gpx`` export, which is decided to ask where to write
+    every time rather than keep a fixed store. kdialog starts the dialog in
+    ``start_dir`` (home when the caller names none); zenity has no start
+    directory, so on GNOME the dialog opens wherever zenity itself lands - the
+    same asymmetry the backup picker has, see the note in
+    :func:`argv_file_selection`. A trailing slash is cut: the folder is joined
+    onto a file name by the caller, and the status line shows it.
+    """
+
+    if shutil.which(KDIALOG):
+        cmd = argv_getdir(title, start_dir)
+    elif shutil.which(ZENITY):
+        cmd = argv_directory_selection(title)
+    else:
+        from tkinter import filedialog
+        path = filedialog.askdirectory(title=title,
+                                       initialdir=str(start_dir) if start_dir
+                                       else None)
+        return path.rstrip("/") if path else ""
+    done = subprocess.run(cmd, capture_output=True, text=True,
+                          errors="surrogateescape")
+    path = done.stdout.strip() if done.returncode == 0 else ""
+    if not path:
+        return ""
+    return path.rstrip("/") or "/"
 
 
 def ask_yes_no(title, text):

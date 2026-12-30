@@ -19,13 +19,18 @@ decision.
   (and the device rules with them), while only `libmtp-dev` / `libmtp-devel`
   add the header and the unversioned link, neither of which the app uses.
 * Dialog tools are **optional**: `kdialog` (KDE) or `zenity` (GNOME) is spawned
-  for the two file pickers and the three confirmations, tk's own dialog being
-  the fallback when neither is installed. Nothing installs either one. Measured
-  on the development host (KDE): `zenity` 4.2.2 present, `kdialog` absent but
-  packaged under that name for Arch, Debian/Ubuntu, Fedora and openSUSE; the
-  KDE file manager's CLI cannot return a path, so it is not in the chain, and
-  zenity has no start-directory option - only `--filename` - so the backup
-  store is pre-opened only when `kdialog` is the tool in hand.
+  for the two file pickers, the one folder picker and the three confirmations,
+  tk's own dialog being the fallback when neither is installed. Nothing installs
+  either one. Measured on the development host (KDE): `zenity` 4.2.2 present,
+  `kdialog` absent but packaged under that name for Arch, Debian/Ubuntu, Fedora
+  and openSUSE; the KDE file manager's CLI cannot return a path, so it is not
+  in the chain, and zenity has no start-directory option - only `--filename` -
+  so the backup store is pre-opened only when `kdialog` is the tool in hand.
+  For the **folder** pick, measured off that same `zenity`: it has no
+  `--directory-selection` dialog - its help lists none - but `--file-selection`
+  carries `--directory` ("Activate directory-only selection"), and that is
+  the route `edge_caching.picker.pick_folder` takes; kdialog's `--getdir
+  [startDir]` prints the chosen directory and is documented, not measured here.
 * The Edge plugged into this machine with its USB cable, in MTP mode. If a
   KDE MTP service is holding the unit, the app says so and tells you what to
   do: it never stops anything for you.

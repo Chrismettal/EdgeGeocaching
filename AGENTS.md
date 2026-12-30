@@ -304,7 +304,8 @@ this repository and do not copy its contents into files that are intended to be 
   its dialogs keep the tk look and stay light where the window is dark - so
   `edge_caching/picker.py` spawns **the desktop's own dialog tool**, in the
   script convention's chain: `kdialog` (KDE) then `zenity` (GNOME) then tk's
-  own dialog as last resort, for **both** file pickers and all three yes/no
+  own dialog as last resort, for **all three** pickers - the two file picks and
+  the folder pick the `.gpx` export opens - and all three yes/no
   confirmations. Measured on this host (KDE, so the Qt look is the target):
   `zenity` 4.2.2 is installed (Arch package `zenity`), `kdialog` is **not** -
   Arch's `extra.db` has a package named `kdialog` (also Debian/Ubuntu, Fedora,
@@ -335,6 +336,46 @@ this repository and do not copy its contents into files that are intended to be 
   "nothing picked" / "no", the run stops, and the status line says so. Nothing
   new is a hard dependency, and installing `kdialog` is the user's call, never
   done for them.
+- GPX export, decided this round: a saved location may be written **out** as a
+  single-cache `.gpx` of its own - `edge_caching.gpx.write_cache`, the same
+  module that reads that format, so the two halves share the namespace names,
+  the code-is-`<wpt>`-`<name>` rule, and the `<cache name> by <uploader>`
+  join. **One row per run, chosen by right-click over the row** (`App.on_right_click`
+  + `App.row_menu`): the user asked for individual files, so there is no
+  **Export** button and no "save the table" - a folder of files made by one
+  click nobody looked at is the accident the Keep box exists for, and a menu
+  item cannot be pressed by accident. The **folder is picked every time**
+  (`picker.pick_folder`: kdialog `--getdir [startDir]`, measured absent here;
+  zenity has **no** `--directory-selection` dialog in this 4.2.2 - its help
+  lists none - so the route is `--file-selection --directory`, read off that
+  same help, exit 0/1/5 as the file pickers; tk's `askdirectory` last), because
+  a fixed store needs explaining and a dialog does not. **File name
+  `<code> - <cache name>.gpx`**: code first because it is the identity, so
+  two files cannot collide; `/`, control characters and the shell-hostile
+  `<>"|?*` become `-`, head/tail spaces and dots are cut, the cache name is
+  capped at 80 characters **for the name only**, umlauts and spaces survive
+  (the device displays umlauts in Comments already). **An existing file is
+  replaced** and the status line says `replaced a file that was already there`
+  - the point is to refresh a file the user keeps. The record written comes
+  from **`row.device`**, never the list's values: the export archives what the
+  unit holds, and a row only a list names has its menu item **greyed**
+  (`entryconfig(0, state="disabled")`) instead of opening a folder dialog for
+  nothing. **No MTP session is opened**, so the export works from any state
+  holding rows, `List sent, unplug Edge` included, and never disturbs a
+  prepared file. Only the three facts the device carries go in the file -
+  point, code, and the Comment split at the **last** ` by ` into
+  `<groundspeak:name>`/`<groundspeak:owner>` (with `<placed_by>` written too,
+  which is what other tools read) - never a type, difficulty, terrain,
+  container, description, hint or log entry, because this app never reads
+  those and would be inventing them. Measured locally: every record of every
+  `Locations.fit` kept on this host (396 records, 24 device dumps plus the
+  backup store) round-trips through `lists.read_list` to the same code, the
+  same Comment text and the same point to 6 decimals (worst 4.1e-7 deg, the
+  site's own rounding); two caveats fall out and are written in
+  `doc/how-it-works.md`: a Description with head/tail spaces comes back **stripped**
+  (6 such records here), because every GPX reader trims element text, and a
+  device row whose Name is not a GC code exports fine but re-imports as a
+  point this app refuses to make a row from, since it never guesses a code.
 - Every device mutation is gated: show the table and its counts, then apply only
   after confirmation.
 - The Edge 1050 exposes no mountable filesystem: every file operation goes through the

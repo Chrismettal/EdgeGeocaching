@@ -64,6 +64,8 @@ If you don't want to install you can also just run `python3 -m edge_caching` in 
 
 **Import List**, **Apply** and **Restore backup** stay greyed out until **Read from Edge** has been used.
 
+Right-clicking a row saves that **one** saved location as its own `.gpx` file: the desktop's dialog asks you for a folder, and the file is named `GC8W5EP - <cache name>.gpx`. One row per go, and a file that is already there is replaced.
+
 ## Output
 
 - Each cache becomes one saved location named by its **geocache code** (`GC8W5EP`)

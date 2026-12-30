@@ -376,6 +376,35 @@ this repository and do not copy its contents into files that are intended to be 
   (6 such records here), because every GPX reader trims element text, and a
   device row whose Name is not a GC code exports fine but re-imports as a
   point this app refuses to make a row from, since it never guesses a code.
+- Right-click route, measured the round after the export was reported broken
+  ("there's no right lick menu"): on this Tk (8.6, Python 3.14) **`tk_popup`
+  is a method of `Menu` and of no widget** - the shipped `self.tree.tk_popup(...)`
+  raised `AttributeError`, which Tk prints only to a terminal, so no menu
+  appeared and the window said nothing. The route is now `App.row_menu.post(event.x_root, event.y_root)`
+  - IDLE's coordinates, measured here to be **screen** coordinates: with the
+  window at +300+200, `post(50,50)` puts the menu at screen 50,50, `winfo_containing(50,50)`
+  reads `.!menu` and (350,250) reads the treeview - and this app reads the
+  **pick itself** in `App.on_right_release`, because a bare `post` puts the
+  menu on screen without Tk's popup machinery ever handing the choice back:
+  `<ButtonRelease-3>` is bound on the tree **and** the menu (over a posted
+  menu the menu is the window under the cursor), the menu holds one entry so
+  a release on it is the pick, a release back on the tree counts only over
+  the row the menu was posted for, and anything else reports `menu closed:
+  nothing saved`. `self.picked` is cleared the moment `save_gpx` acts, so
+  Tk's own invocation of the entry cannot double-write a file, and
+  `Controller.gpx_missing` is asked **before** the folder dialog, so the
+  greyed item's refusal cannot cost a dialog on the user's desktop. Verified
+  headlessly under Xvfb by generating `<Button-3>`/`<ButtonRelease-3>` on
+  both widgets: the row route saves, the menu route reports
+  `replaced a file that was already there`, a dismissal writes nothing, and
+  a list-only row refuses without asking.
+- The user runs the **installed** copy, not the checkout: `~/.local/bin/edge-caching`
+  loads `edge_caching` from `~/.local/lib/python3.14/site-packages/`, which is
+  a plain copy - measured this round, when the shipped menu bug was still
+  there while the repository was already fixed. So a fix reaches the user only
+  after they pull **and** re-run the decided install command
+  (`doc/development.md`); a repository edit alone changes nothing they can see,
+  and a headless test of the checkout proves nothing about what their desktop ran.
 - Every device mutation is gated: show the table and its counts, then apply only
   after confirmation.
 - The Edge 1050 exposes no mountable filesystem: every file operation goes through the

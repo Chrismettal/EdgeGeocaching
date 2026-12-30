@@ -279,6 +279,23 @@ class Controller:
 
     # --- one saved location out to disk ---------------------------------
 
+    def gpx_missing(self, index: int) -> str:
+        """Why one row cannot be exported, "" when it can.
+
+        The window asks this **before** the folder dialog: a greyed menu item
+        says "nothing to save here", and a dialog that opens and then explains
+        itself is exactly what that item exists to avoid. This is the one home
+        of the sentence, so the greyed item and the refusal cannot disagree.
+        """
+
+        rows = self.table.rows
+        if not 0 <= index < len(rows):
+            return "no such row: the table changed under the click"
+        if rows[index].device is None:
+            return (f"{rows[index].key} is not on the device: it came from "
+                    f"{rows[index].source}, a file you already have")
+        return ""
+
     def save_gpx(self, index: int, folder: str) -> tuple:
         """One row of the table as a ``.gpx`` file of its own, written to disk.
 
@@ -293,14 +310,10 @@ class Controller:
         data, nothing is read from or sent to the device.
         """
 
-        rows = self.table.rows
-        if not 0 <= index < len(rows):
-            raise sync.SyncError("no such row: the table changed under the click")
-        row = rows[index]
-        if row.device is None:
-            raise sync.SyncError(
-                f"{row.key} is not on the device: it came from {row.source}, "
-                "a file you already have")
+        reason = self.gpx_missing(index)
+        if reason:
+            raise sync.SyncError(reason)
+        row = self.table.rows[index]
         return gpx.write_cache(folder, row.device.code or row.device.name,
                                row.device.lat, row.device.lon,
                                row.device.description)
@@ -606,13 +619,21 @@ class App:
         # decided individual-only: no button, so nothing is greyed out, no
         # count is promised, and the action cannot be pressed by accident
         # while a folder of files is being made by hand. Left click stays the
-        # Keep box, right click opens this. ``tk_popup`` waits for the pick,
-        # like the desktop dialogs do; dismissing the menu selects nothing.
+        # Keep box, right click opens this. The menu is posted under the
+        # cursor and this app reads the pick from the button release:
+        # ``tk_popup`` is not the route on this Tk, and why is written out
+        # in :meth:`on_right_click`.
         self.picked = None
+        self.posted = False     # the menu is on screen, waiting for its pick
         self.row_menu = tk.Menu(root, tearoff=0)
         self.row_menu.add_command(label="Save this row as .gpx",
                                   command=self.save_gpx)
         self.tree.bind("<Button-3>", self.on_right_click)
+        # the button release is read here, not left to Tk: over a posted menu
+        # the release lands on the **menu**, not the tree, so both widgets
+        # carry the same handler and whichever arrives first takes the pick
+        for widget in (self.tree, self.row_menu):
+            widget.bind("<ButtonRelease-3>", self.on_right_release)
 
         # --- the buttons: read the unit first, then the lists -------------
         # Import, Apply and Restore start greyed out: the window itself enforces
@@ -757,13 +778,47 @@ class App:
         self.row_menu.entryconfig(
             0, state="normal" if self.c.table.rows[self.picked].device
             else "disabled")
-        try:
-            # tk_popup waits for the pick, the way the desktop dialogs wait:
-            # one session per action, no threads, and dismissing the menu
-            # selects nothing, so nothing is written
-            self.tree.tk_popup(event.x, event.y, self.row_menu)
-        finally:
-            self.row_menu.unpost()
+        # measured on this Tk (8.6): ``tk_popup`` is a method of ``Menu`` and
+        # of nothing else, so the widget route this replaces raised
+        # ``AttributeError`` - which Tk prints only to a terminal - and no
+        # menu ever appeared, which is the missing right-click menu. ``post``
+        # is the primitive that does exist, taking the same **screen** point
+        # an event's ``x_root``/``y_root`` carry (the route IDLE uses), and
+        # the pick is read by :meth:`on_right_release` instead: this Tk posts
+        # the menu for a popup but never hands the choice back to this app,
+        # so remembering that a menu is on screen is what tells a chosen row
+        # from a dismissed one.
+        self.row_menu.post(event.x_root, event.y_root)
+        self.posted = True
+
+    def on_right_release(self, event):
+        """The button came up: the entry it was over is the pick, or none is.
+
+        The release cannot be watched on the tree alone: while the menu is
+        on screen it is the window under the cursor, so its own binding is
+        what fires. That menu has exactly one entry, so a release on it is
+        the pick wherever in the menu it fell; a release back on the tree
+        counts only over the row the menu was posted for, and anything else
+        - a click dragged off the table, a button let go over empty space -
+        closes the menu and writes nothing. ``self.picked`` is cleared by
+        :meth:`save_gpx` the moment it acts, so the route Tk may itself run
+        for a posted menu cannot save the same row twice.
+        """
+
+        if not self.posted:
+            return
+        self.posted = False
+        self.row_menu.unpost()
+        over_row = ""
+        if event.widget is self.tree:
+            over_row = self.tree.identify_row(event.y)
+        chosen = (over_row and self.picked is not None
+                  and int(over_row[1:]) == self.picked)
+        if event.widget is not self.row_menu and not chosen:
+            self.picked = None
+            self.report("menu closed: nothing saved")
+            return
+        self.save_gpx()
 
     def save_gpx(self):
         """**Save this row as .gpx**: the folder is asked for, one file written.
@@ -778,6 +833,14 @@ class App:
 
         index, self.picked = self.picked, None
         if index is None:
+            return
+        reason = self.c.gpx_missing(index)
+        if reason:
+            # asked before the folder dialog: a greyed item cannot be picked
+            # by Tk, but this app reads the pick itself (see
+            # :meth:`on_right_release`), so the same row has to be refused
+            # here too - and refusing it before the dialog is the point
+            self.report(f"not saved: {reason}")
             return
         folder = picker.pick_folder("Save this saved location (.gpx)")
         if not folder:

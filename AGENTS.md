@@ -306,12 +306,15 @@ this repository and do not copy its contents into files that are intended to be 
   script convention's chain: `kdialog` (KDE) then `zenity` (GNOME) then tk's
   own dialog as last resort, for **all three** pickers - the two file picks and
   the folder pick the `.gpx` export opens - and all three yes/no
-  confirmations. Measured on this host (KDE, so the Qt look is the target):
-  `zenity` 4.2.2 is installed (Arch package `zenity`), `kdialog` is **not** -
-  Arch's `extra.db` has a package named `kdialog` (also Debian/Ubuntu, Fedora,
-  openSUSE under that same name), and its `--getopenfilename [startDir] [filter]`
-  prints the chosen path (exit 0 pick, 1 cancel), `--yesno` gives 0 yes / 1 no /
-  2 cancel. `zenity --file-selection --file-filter="NAME | *.pat"` prints the
+  confirmations. Measured again this host, and the earlier reading is out of
+  date: **both** tools are installed - `/usr/bin/kdialog` (kdialog **26.12.0**)
+  and `zenity` 4.2.2 (Arch package `zenity`), so on this KDE desktop kdialog
+  is the tool the chain hands the dialog to. Arch's `extra.db` has that
+  package named `kdialog` (also Debian/Ubuntu, Fedora, openSUSE under that
+  same name). kdialog's `--getopenfilename [startDir] [filter]` prints the
+  chosen path (exit 0 pick, 1 cancel) and `--yesno` gives 0 yes / 1 no /
+  2 cancel, read off its own `--help` this round. `zenity --file-selection
+  --file-filter="NAME | *.pat"` prints the
   path too, exit 0/1 and **5 = timeout** per its own man page; it has **no
   start-directory option**, only `--filename`, so under zenity the backup store
   is not pre-opened. `yad` (XFCE) is not installed and not coded for. **Dolphin
@@ -326,8 +329,10 @@ this repository and do not copy its contents into files that are intended to be 
   the filter carries both patterns (`cache list | *.gpx *.loc` for zenity,
   `cache list(*.gpx *.loc)` for kdialog) and the pick is multi-select -
   `picker.open_files` builds `kdialog --multiple --separate-output --getopenfilename`
-  (flags read off its man page: kdialog is not installed here, so that shape is
-  documented, not measured) then `zenity --multiple --separator=\n --file-selection`
+  (flags listed in kdialog's own `--help` here - `--multiple`, `--separate-output`
+  and `--getopenfilename` are all there, so the argv parses on this host; the
+  dialog itself is still unaudited by eye, so treat a multi-select report from
+  it as worth checking) then `zenity --multiple --separator=\n --file-selection`
   (zenity 4.2.2 is installed; the argv is measured by printing it, the dialog by
   the user) then `tkinter.filedialog.askopenfilenames`, which already returns a
   tuple. One **Import List** press takes a pocket query, a short `.loc` list and
@@ -335,7 +340,24 @@ this repository and do not copy its contents into files that are intended to be 
   accumulates. **Cancel is never an error**: a non-zero exit reads as
   "nothing picked" / "no", the run stops, and the status line says so. Nothing
   new is a hard dependency, and installing `kdialog` is the user's call, never
-  done for them.
+  done for them - it arrived on this host by the user's own hand, which is
+  what turned the unmeasured kdialog routes live.
+- Picker pre-flight, decided this round: a desktop tool that does not know the
+  option it was handed exits **immediately** - non-zero, its complaint on
+  stderr, nothing drawn - and since the pickers read any non-zero exit as a
+  cancel, the user is refused a dialog they were never offered. `kdialog`
+  26.12.0 with `--getdir` is such a pair (measured: `kdialog: Unknown
+  option 'getdir'.`, exit 1). So `picker.py` asks the tool before using it:
+  `_help_text(tool, group)` runs `kdialog --help` or `zenity --help-<group>`
+  once per process (`lru_cache`), `_supports` looks the option up in that
+  text, and `_pick_tool` walks the chain - kdialog, zenity, tkinter - on the
+  option the route needs: `getexistingdirectory` for the folder pick,
+  `getopenfilename` for the file picks, `yesno` for the confirmations. The
+  `group` argument exists because zenity's file-selection options are printed
+  by `--help-file-selection` - its top-level `--help` omits `--directory`,
+  measured - so a check against the wrong help would wrongly skip a working
+  tool. A tool that cannot draw this dialog is passed over rather than
+  trusted.
 - GPX export, decided this round: a saved location may be written **out** as a
   single-cache `.gpx` of its own - `edge_caching.gpx.write_cache`, the same
   module that reads that format, so the two halves share the namespace names,
@@ -345,8 +367,14 @@ this repository and do not copy its contents into files that are intended to be 
   **Export** button and no "save the table" - a folder of files made by one
   click nobody looked at is the accident the Keep box exists for, and a menu
   item cannot be pressed by accident. The **folder is picked every time**
-  (`picker.pick_folder`: kdialog `--getdir [startDir]`, measured absent here;
-  zenity has **no** `--directory-selection` dialog in this 4.2.2 - its help
+  (`picker.pick_folder`: kdialog `--getexistingdirectory [startDir]`, measured
+  here - that is the name its own `--help` lists, and `--getdir` is **not**
+  an option kdialog 26.12.0 has: asking for it prints `kdialog: Unknown
+  option 'getdir'.` and exits 1 with no dialog drawn, which is the reported
+  `not saved: no folder chosen` that never opened a folder dialog;
+  `--getexistingdirectory` was measured to draw one - it waits under a 2 s
+  `timeout`, exit 124. zenity has **no** `--directory-selection` dialog in
+  this 4.2.2 - its help
   lists none - so the route is `--file-selection --directory`, read off that
   same help, exit 0/1/5 as the file pickers; tk's `askdirectory` last), because
   a fixed store needs explaining and a dialog does not. **File name

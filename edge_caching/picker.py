@@ -14,17 +14,25 @@ CLI offers only ``--select``, ``--split``, ``--new-window``, ``--admin`` and
 which is why Dolphin is not the picker.
 
 Cancel is never an error: a cancelled dialog reads as "nothing was picked"
-and the run stops there, with nothing sent to the device.
+and the run stops there, with nothing sent to the device. A tool that does
+not understand the option it was handed is a different thing: it exits
+non-zero **immediately**, with its complaint on stderr and no dialog on
+screen, which would otherwise read as a cancel the user never made - see
+why :func:`pick_folder` used to report ``no folder chosen`` without asking
+anyone anything. So each route checks the option against the tool's own
+help first and falls through to the next tool when it is not there.
 
 Picking several files at once is available on both tools - kdialog's
 ``--multiple`` with ``--separate-output``, zenity's ``--multiple`` with
-``--separator`` (a pipe by default) - and that is the route the **Import List**
-button takes, so a pocket query, a ``.loc`` list and a single cache download
-can be chosen in one dialog. Picking **one folder** is the other side of it:
-kdialog's ``--getdir`` prints the chosen directory, and this zenity has no
-``--directory-selection`` dialog of its own but does have ``--file-selection
---directory`` ("Activate directory-only selection", measured in its own help),
-which is what the per-row ``.gpx`` export opens.
+``--separator`` (a pipe by default) - and that is the route the **Import
+List** button takes, so a pocket query, a ``.loc`` list and a single cache
+download can be chosen in one dialog. Picking **one folder** is the other
+side of it: kdialog's ``--getexistingdirectory`` prints the chosen
+directory (its own help lists that name, and ``--getdir`` is not an option
+this kdialog has), and this zenity has no ``--directory-selection`` dialog
+of its own but does have ``--file-selection --directory`` ("Activate
+directory-only selection", measured in its own help), which is what the
+per-row ``.gpx`` export opens.
 """
 
 from __future__ import annotations
@@ -32,6 +40,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+from functools import lru_cache
 
 KDIALOG = "kdialog"
 ZENITY = "zenity"
@@ -40,6 +49,48 @@ ZENITY = "zenity"
 #: is a pipe, so it is set here to a newline, the only separator that cannot
 #: collide with a path (see the zenity file-selection notes below).
 SEPARATOR = "\n"
+
+
+@lru_cache(maxsize=None)
+def _help_text(tool: str, group: str) -> str:
+    """What one desktop tool says its own options are.
+
+    Asked of the tool itself, never assumed: the option set moves between
+    versions of the same tool, and a name that is gone from it makes the tool
+    exit straight away with a complaint on stderr, which the callers below
+    would otherwise read as "the user cancelled". ``zenity`` prints its
+    file-selection options under ``--help-file-selection`` - the top-level
+    help omits ``--directory``, which is why ``group`` exists - and
+    ``kdialog`` prints everything in one ``--help``.
+    """
+
+    cmd = [tool, f"--help-{group}"] if group else [tool, "--help"]
+    done = subprocess.run(cmd, capture_output=True, text=True,
+                          errors="replace")
+    return done.stdout + done.stderr
+
+
+def _supports(tool: str, option: str, group: str = "") -> bool:
+    """Whether that tool carries this option in the help it prints itself."""
+
+    return f"--{option}" in _help_text(tool, group)
+
+
+def _pick_tool(kdialog_option: str, zenity_option: str,
+               zenity_group: str = "file-selection") -> str:
+    """The dialog tool to ask with: KDE, else GNOME, else an empty string.
+
+    An empty string means neither tool can carry this dialog, and the caller
+    falls back to tkinter's own. The check is the whole point: the chain's
+    order says KDE first, and the option check says whether KDE's tool
+    can draw *this* dialog on this machine right now.
+    """
+
+    if shutil.which(KDIALOG) and _supports(KDIALOG, kdialog_option):
+        return KDIALOG
+    if shutil.which(ZENITY) and _supports(ZENITY, zenity_option, zenity_group):
+        return ZENITY
+    return ""
 
 
 def _patterns(pattern) -> str:
@@ -112,9 +163,17 @@ def argv_question(title, text):
 
 
 def argv_getdir(title, start_dir=None):
-    """One folder, KDE's way: the chosen directory is printed, exit 0/1."""
+    """One folder, KDE's way: the chosen directory is printed, exit 0/1.
 
-    return [KDIALOG, "--title", title, "--getdir",
+    Measured here (``kdialog`` 26.12.0 at ``/usr/bin/kdialog``): the option
+    its help lists is ``--getexistingdirectory [startDir]``, and ``--getdir``
+    is not in that help - asking for it prints ``kdialog: Unknown option
+    'getdir'.`` and exits 1 without drawing anything, which is what a
+    folder pick used to look like: the export refused immediately and said
+    no folder had been chosen, on a desktop that was never asked.
+    """
+
+    return [KDIALOG, "--title", title, "--getexistingdirectory",
             str(start_dir or os.path.expanduser("~"))]
 
 
@@ -134,9 +193,10 @@ def argv_directory_selection(title):
 def open_file(title, filetypes, start_dir=None):
     """Ask for one existing file: the path chosen, or "" when cancelled."""
 
-    if shutil.which(KDIALOG):
+    tool = _pick_tool("getopenfilename", "file-selection")
+    if tool == KDIALOG:
         cmd = argv_getopenfilename(title, filetypes, start_dir)
-    elif shutil.which(ZENITY):
+    elif tool == ZENITY:
         cmd = argv_file_selection(title, filetypes)
     else:
         from tkinter import filedialog
@@ -161,9 +221,14 @@ def open_files(title, filetypes, start_dir=None):
     load.
     """
 
-    if shutil.which(KDIALOG):
+    # the multi flags this route adds - ``--multiple`` and
+    # ``--separate-output`` - are both in this kdialog's help (measured), and
+    # zenity's ``--multiple`` is in its file-selection help, so the one
+    # option checked here is the one that draws the dialog at all
+    tool = _pick_tool("getopenfilename", "file-selection")
+    if tool == KDIALOG:
         cmd = argv_getopenfilenames(title, filetypes, start_dir)
-    elif shutil.which(ZENITY):
+    elif tool == ZENITY:
         cmd = argv_file_selection(title, filetypes, multiple=True)
     else:
         from tkinter import filedialog
@@ -187,11 +252,18 @@ def pick_folder(title, start_dir=None):
     same asymmetry the backup picker has, see the note in
     :func:`argv_file_selection`. A trailing slash is cut: the folder is joined
     onto a file name by the caller, and the status line shows it.
+
+    Which tool can draw this dialog is asked, not assumed - see
+    :func:`_pick_tool`: kdialog's folder option is
+    ``--getexistingdirectory`` on this host, and where a kdialog has no
+    folder option at all the route falls through to zenity instead of exiting
+    1 and reading as a cancel the user never made.
     """
 
-    if shutil.which(KDIALOG):
+    tool = _pick_tool("getexistingdirectory", "directory")
+    if tool == KDIALOG:
         cmd = argv_getdir(title, start_dir)
-    elif shutil.which(ZENITY):
+    elif tool == ZENITY:
         cmd = argv_directory_selection(title)
     else:
         from tkinter import filedialog
@@ -210,9 +282,10 @@ def pick_folder(title, start_dir=None):
 def ask_yes_no(title, text):
     """One yes/no question, answered by the same tool."""
 
-    if shutil.which(KDIALOG):
+    tool = _pick_tool("yesno", "question", zenity_group="")
+    if tool == KDIALOG:
         cmd = argv_yes_no(title, text)
-    elif shutil.which(ZENITY):
+    elif tool == ZENITY:
         cmd = argv_question(title, text)
     else:
         from tkinter import messagebox

@@ -21,16 +21,25 @@ decision.
 * Dialog tools are **optional**: `kdialog` (KDE) or `zenity` (GNOME) is spawned
   for the two file pickers, the one folder picker and the three confirmations,
   tk's own dialog being the fallback when neither is installed. Nothing installs
-  either one. Measured on the development host (KDE): `zenity` 4.2.2 present,
-  `kdialog` absent but packaged under that name for Arch, Debian/Ubuntu, Fedora
-  and openSUSE; the KDE file manager's CLI cannot return a path, so it is not
-  in the chain, and zenity has no start-directory option - only `--filename` -
-  so the backup store is pre-opened only when `kdialog` is the tool in hand.
-  For the **folder** pick, measured off that same `zenity`: it has no
-  `--directory-selection` dialog - its help lists none - but `--file-selection`
-  carries `--directory` ("Activate directory-only selection"), and that is
-  the route `edge_caching.picker.pick_folder` takes; kdialog's `--getdir
-  [startDir]` prints the chosen directory and is documented, not measured here.
+  either one. Measured on the development host (KDE): **both** are present -
+  `/usr/bin/kdialog`, kdialog 26.12.0, and `zenity` 4.2.2 (Arch package
+  `zenity`) - so kdialog is the tool the chain uses here. It is packaged
+  under that same name for Debian/Ubuntu, Fedora and openSUSE; the KDE
+  file manager's CLI cannot return a path, so it is not in the chain, and
+  zenity has no start-directory option - only `--filename` - so the backup
+  store is pre-opened only when `kdialog` is the tool in hand. For the
+  **folder** pick: kdialog's option is `--getexistingdirectory [startDir]`,
+  read off its own `--help` and measured to draw a dialog - `--getdir` is
+  not an option this kdialog has, and asking for it prints
+  `kdialog: Unknown option 'getdir'.` and exits 1 with nothing on screen,
+  which the app used to report as a folder pick the user never cancelled.
+  zenity has no `--directory-selection` dialog - its help lists none - but
+  `--file-selection` carries `--directory` ("Activate directory-only
+  selection"), which is the zenity route. `picker.py` checks the option
+  against the help the tool prints itself (`kdialog --help`,
+  `zenity --help-file-selection`) before choosing a tool, so a kdialog
+  without a folder option falls through to zenity instead of faking a
+  cancel.
 * The Edge plugged into this machine with its USB cable, in MTP mode. If a
   KDE MTP service is holding the unit, the app says so and tells you what to
   do: it never stops anything for you.

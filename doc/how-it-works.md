@@ -107,7 +107,8 @@ the column widths are measured against their content on every redraw.
 
 A row of the table can be written **out** as a file of its own: right-click the
 row, and the menu that stays on screen offers that one file; clicking its item
-makes the desktop's own tool ask for a folder, and one file appears in it. This
+makes the desktop's own tool open a **save dialog** with this app's file name
+already typed in, and one file appears where the user points. This
 is the only export the window has, and it is deliberately one row at a time:
 a whole folder of files made by a single click nobody looked at is exactly
 what the Keep box exists to prevent, so there is no "export the table" button
@@ -130,6 +131,16 @@ carry no identity here anyway (see [fit-format.md](fit-format.md)).
   unposted by the first button release that lands on it (`menu.tcl` binds
   `<ButtonRelease>` on every menu), which is what made an earlier version of
   this show a menu that vanished the moment the click finished.
+* **The dialog is a save dialog with the name pre-filled** - decided this
+  round, after the folder chooser was tried and found too coarse: the file
+  name belongs with the place. It starts at
+  `<code> - <cache name>.gpx`, so accepting that suggestion costs one click,
+  and typing another name stays free. The dialog opens in the folder the
+  last file of **this run** went to, which **Clear** or a detected unplug
+  forgets along with the table, and a remembered folder that is no longer
+  there falls back to the home directory. A typed name holding no `.` gets
+  `.gpx` added on write (`gpx._with_extension`, one home for that rule), and
+  an extension the user typed stays as typed.
 * **The file name is `<code> - <cache name>.gpx`** - the code first, because
   it is the identity and two files can never collide, and the cache name after
   it, because a folder of bare codes is unreadable. Umlauts and spaces survive;
@@ -168,12 +179,16 @@ rows are red, and the route is written up in this section and in
 an imported list, a refusal - is the one line under the buttons, replaced by
 the next action.
 
-The question itself, the two file pickers and the folder picker the `.gpx`
+The question itself, the two file pickers and the **save dialog** the `.gpx`
 export opens are drawn by **your desktop's own dialog tool** - `kdialog` on
 KDE, `zenity` on GNOME - so they look like the rest of your desktop and follow
 its theme; tkinter's dialog is only the fallback when neither is installed.
-Closing a dialog without choosing reads as "no" - or "no folder chosen" - on
-the status line, never as an error.
+Before a tool is used, the app asks it which options that version has
+(`kdialog --help`, `zenity --help-file-selection`), and a tool without the
+option this dialog needs is passed over for the next one: an option a tool
+does not know makes it exit at once with a complaint nobody would see, and
+the app would read that as a cancel. Closing a dialog without choosing reads
+as "no" - or "no file chosen" - on the status line, never as an error.
 
 ## Run refused rather than run
 

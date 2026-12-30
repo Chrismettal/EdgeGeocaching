@@ -305,7 +305,7 @@ this repository and do not copy its contents into files that are intended to be 
   `edge_caching/picker.py` spawns **the desktop's own dialog tool**, in the
   script convention's chain: `kdialog` (KDE) then `zenity` (GNOME) then tk's
   own dialog as last resort, for **all three** pickers - the two file picks and
-  the folder pick the `.gpx` export opens - and all three yes/no
+  the save dialog the `.gpx` export opens - and all three yes/no
   confirmations. Measured again this host, and the earlier reading is out of
   date: **both** tools are installed - `/usr/bin/kdialog` (kdialog **26.12.0**)
   and `zenity` 4.2.2 (Arch package `zenity`), so on this KDE desktop kdialog
@@ -351,7 +351,7 @@ this repository and do not copy its contents into files that are intended to be 
   `_help_text(tool, group)` runs `kdialog --help` or `zenity --help-<group>`
   once per process (`lru_cache`), `_supports` looks the option up in that
   text, and `_pick_tool` walks the chain - kdialog, zenity, tkinter - on the
-  option the route needs: `getexistingdirectory` for the folder pick,
+  option the route needs: `getsavefilename` for the save dialog,
   `getopenfilename` for the file picks, `yesno` for the confirmations. The
   `group` argument exists because zenity's file-selection options are printed
   by `--help-file-selection` - its top-level `--help` omits `--directory`,
@@ -366,32 +366,44 @@ this repository and do not copy its contents into files that are intended to be 
   + `App.row_menu`): the user asked for individual files, so there is no
   **Export** button and no "save the table" - a folder of files made by one
   click nobody looked at is the accident the Keep box exists for, and a menu
-  item cannot be pressed by accident. The **folder is picked every time**
-  (`picker.pick_folder`: kdialog `--getexistingdirectory [startDir]`, measured
-  here - that is the name its own `--help` lists, and `--getdir` is **not**
-  an option kdialog 26.12.0 has: asking for it prints `kdialog: Unknown
-  option 'getdir'.` and exits 1 with no dialog drawn, which is the reported
-  `not saved: no folder chosen` that never opened a folder dialog;
-  `--getexistingdirectory` was measured to draw one - it waits under a 2 s
-  `timeout`, exit 124. zenity has **no** `--directory-selection` dialog in
-  this 4.2.2 - its help
-  lists none - so the route is `--file-selection --directory`, read off that
-  same help, exit 0/1/5 as the file pickers; tk's `askdirectory` last), because
-  a fixed store needs explaining and a dialog does not. **File name
-  `<code> - <cache name>.gpx`**: code first because it is the identity, so
-  two files cannot collide; `/`, control characters and the shell-hostile
-  `<>"|?*` become `-`, head/tail spaces and dots are cut, the cache name is
-  capped at 80 characters **for the name only**, umlauts and spaces survive
-  (the device displays umlauts in Comments already). **An existing file is
-  replaced** and the status line says `replaced a file that was already there`
-  - the point is to refresh a file the user keeps. The record written comes
-  from **`row.device`**, never the list's values: the export archives what the
-  unit holds, and a row only a list names has its menu item **greyed**
-  (`entryconfig(0, state="disabled")`) instead of opening a folder dialog for
-  nothing. **No MTP session is opened**, so the export works from any state
-  holding rows, `List sent, unplug Edge` included, and never disturbs a
-  prepared file. Only the three facts the device carries go in the file -
-  point, code, and the Comment split at the **last** ` by ` into
+  item cannot be pressed by accident. **A save dialog is asked every time**
+  (`picker.save_as`: kdialog `--getsavefilename [startDir] [filter]`, measured
+  here - its own `--help` lists those arguments, and the first one may be a
+  **file** path, which is what puts this app's name in KDE's name box; it
+  was measured to draw a dialog - under a 2 s `timeout` it waits, exit 124.
+  zenity's route is `--file-selection --save --filename=<path>` ("Activate
+  save mode" + "Set the filename", read off `--help-file-selection`, exit
+  0/1/5 as the file pickers; that same help marks `--confirm-overwrite`
+  "DEPRECATED; does nothing", so no prompt of the tool's is relied on;
+  tkinter's `asksaveasfilename` last), because a fixed store needs explaining
+  and a dialog does not. **The folder chooser this export used to open is
+  gone by decision**: the user asked for a "Save as" dialog with the name
+  pre-filled, so naming the file belongs with choosing where it goes, and
+  `--getexistingdirectory` - the option the fix before this round settled
+  on - has no caller left. **The name typed in is
+  `<code> - <cache name>.gpx`**, the same string `gpx.file_name` has always
+  built: code first because it is the identity, so two files cannot collide
+  and re-saving refreshes one file; `/`, control characters and the
+  shell-hostile `<>"|?*` become `-`, head/tail spaces and dots are cut, the
+  cache name is capped at 80 characters **for the name only**, umlauts and
+  spaces survive (the device displays umlauts in Comments already). A typed
+  name holding no `.` gets `.gpx` added by `gpx._with_extension`, the one
+  home of that rule, and an extension the user typed stays as typed. The
+  dialog **starts in the folder the last file of this run went to**
+  (`Controller.last_export_dir`, set only after a write succeeds, so a
+  cancelled or failed save leaves it alone): one run only, since that
+  attribute lives on the object `App.reset_session` replaces, which is why
+  **Clear** and the unplug reset forget it with the table, and a remembered
+  folder that is no longer a directory falls back to home. **An existing
+  file is replaced** and the status line says `replaced a file that was
+  already there` - the point is to refresh a file the user keeps. The record
+  written comes from **`row.device`**, never the list's values: the export
+  archives what the unit holds, and a row only a list names has its menu
+  item **greyed** (`entryconfig(0, state="disabled")`) instead of opening a
+  save dialog for nothing. **No MTP session is opened**, so the export works
+  from any state holding rows, `List sent, unplug Edge` included, and never
+  disturbs a prepared file. Only the three facts the device carries go in
+  the file - point, code, and the Comment split at the **last** ` by ` into
   `<groundspeak:name>`/`<groundspeak:owner>` (with `<placed_by>` written too,
   which is what other tools read) - never a type, difficulty, terrain,
   container, description, hint or log entry, because this app never reads
@@ -427,7 +439,7 @@ this repository and do not copy its contents into files that are intended to be 
   `App.close_menu`. `post` takes **screen** points: window at +300+200,
   `post(50,50)` puts the menu at screen 50,50, and `winfo_containing(50,50)`
   reads `.!menu` while (350,250) reads the treeview. `Controller.gpx_missing`
-  is asked **before** the folder dialog, so the greyed item's refusal cannot
+  is asked **before** the save dialog, so the greyed item's refusal cannot
   cost a dialog on the user's desktop.
 - The user runs the **installed** copy, not the checkout: `~/.local/bin/edge-caching`
   loads `edge_caching` from `~/.local/lib/python3.14/site-packages/`, which is

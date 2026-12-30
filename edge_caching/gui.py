@@ -62,11 +62,12 @@ Why the shape is this way (measured facts and decisions, see ``AGENTS.md``):
   ``.gpx``, a ``.loc`` list and a single cache download together. Cancel
   is reported on the status line, never as an error.
 * A row can also be written **out**: right-click opens a menu over it that
-  stays on screen until its one item is clicked, and that item asks for a
-  folder and saves that saved location as a single-cache
-  ``.gpx`` of its own - the code, the point and the Comments text the unit
-  holds, nothing invented. One row per run by decision, no **Export** button,
-  and no device session: the table's data is what is written.
+  stays on screen until its one item is clicked, and that item opens a **save
+  dialog** - the file name this app would use is already in it, the folder
+  comes from where the user points - and writes that saved location as a
+  single-cache ``.gpx`` of its own: the code, the point and the Comments text
+  the unit holds, nothing invented. One row per run by decision, no **Export**
+  button, and no device session: the table's data is what is written.
 """
 
 from __future__ import annotations
@@ -221,6 +222,7 @@ class Controller:
         self.device_name = None
         self.inbox = []          # what the inbox holds, as last listed
         self.pending = None      # (LocationsFile, local path) awaiting Apply
+        self.last_export_dir = ""  # folder of the last ``.gpx`` this run wrote
 
     # --- the table --------------------------------------------------------
 
@@ -284,7 +286,7 @@ class Controller:
     def gpx_missing(self, index: int) -> str:
         """Why one row cannot be exported, "" when it can.
 
-        The window asks this **before** the folder dialog: a greyed menu item
+        The window asks this **before** the save dialog: a greyed menu item
         says "nothing to save here", and a dialog that opens and then explains
         itself is exactly what that item exists to avoid. This is the one home
         of the sentence, so the greyed item and the refusal cannot disagree.
@@ -298,8 +300,26 @@ class Controller:
                     f"{rows[index].source}, a file you already have")
         return ""
 
-    def save_gpx(self, index: int, folder: str) -> tuple:
-        """One row of the table as a ``.gpx`` file of its own, written to disk.
+    def gpx_suggestion(self, index: int) -> str:
+        """The file name the save dialog starts with for one row.
+
+        This app's own name for the row - ``<code> - <cache name>.gpx``,
+        see :func:`edge_caching.gpx.file_name` - so accepting the suggestion
+        costs one click and typing over it stays free. Empty for a row the
+        unit does not hold: that item is greyed, and a name is not asked
+        for something this app refuses to write.
+        """
+
+        rows = self.table.rows
+        if not 0 <= index < len(rows) or rows[index].device is None:
+            return ""
+        return gpx.file_name(rows[index].device.code
+                              or rows[index].device.name,
+                              rows[index].device.description)
+
+    def save_gpx(self, index: int, path: str) -> tuple:
+        """One row of the table as a ``.gpx`` file of its own, written to
+        ``path``.
 
         Only a row the **unit** holds exports, and what is written is the
         device's own record - its Name, point and Comments - not the values a
@@ -316,7 +336,7 @@ class Controller:
         if reason:
             raise sync.SyncError(reason)
         row = self.table.rows[index]
-        return gpx.write_cache(folder, row.device.code or row.device.name,
+        return gpx.write_cache(path, row.device.code or row.device.name,
                                row.device.lat, row.device.lon,
                                row.device.description)
 
@@ -852,14 +872,21 @@ class App:
         self.row_menu.unpost()
 
     def save_gpx(self):
-        """**Save this row as .gpx**: the folder is asked for, one file written.
+        """**Save this row as .gpx**: a save dialog asks where the file goes.
 
-        Asked every time by decision: there is no fixed export folder, so the
-        user says where their archive lives, and one dialog is cheaper than a
-        store to explain. No confirmation follows the folder pick - writing a
-        file where the user just pointed is the asked-for action, and an
-        existing file of that name is replaced by decision, so the status
-        line says which of the two happened and names the file it wrote.
+        Asked every time by decision - there is no fixed export folder, so a
+        store never needs explaining - and the dialog is a **save** dialog
+        with this app's own file name already typed in: one click accepts it,
+        typing over it stays free, and the point of the dialog is that the
+        user names the file as they choose where it goes. No confirmation
+        follows: writing a file where the user just pointed is the asked-for
+        action, and an existing file of that name is replaced by decision,
+        so the status line says which of the two happened and names the
+        file it wrote. The dialog starts in the folder the last file of
+        **this run** went to (see :attr:`Controller.last_export_dir`): a
+        remembered folder is one click saved on every next export, and
+        **Clear** or an unplug forgets it with the table, because that
+        attribute lives on the object those actions replace.
         """
 
         index, self.picked = self.picked, None
@@ -867,22 +894,27 @@ class App:
             return
         reason = self.c.gpx_missing(index)
         if reason:
-            # asked before the folder dialog: a greyed item cannot be picked
+            # asked before the save dialog: a greyed item cannot be picked
             # by Tk, but this app reads the pick itself (see
             # :meth:`on_right_release`), so the same row has to be refused
             # here too - and refusing it before the dialog is the point
             self.report(f"not saved: {reason}")
             return
-        folder = picker.pick_folder("Save this saved location (.gpx)")
-        if not folder:
-            self.report("not saved: no folder chosen")
+        path = picker.save_as("Save this saved location (.gpx)",
+                              self.c.gpx_suggestion(index),
+                              self.c.last_export_dir)
+        if not path:
+            self.report("not saved: no file chosen")
             return
         try:
-            path, replaced = self.c.save_gpx(index, folder)
+            written, replaced = self.c.save_gpx(index, path)
         except (sync.SyncError, OSError) as error:
             self.report(f"not saved: {error}")
             return
-        self.report(f"saved {path}"
+        # remembered only now: the next save dialog starts in the folder that
+        # worked, and a cancelled or failed one leaves that memory alone
+        self.c.last_export_dir = os.path.dirname(written)
+        self.report(f"saved {written}"
                     + (" | replaced a file that was already there"
                        if replaced else ""))
 

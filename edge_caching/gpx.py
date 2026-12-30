@@ -218,9 +218,30 @@ def file_name(code: str, comment: str) -> str:
     return f"{stem}.gpx"
 
 
-def write_cache(folder: str, code: str, lat: float, lon: float,
+def _with_extension(path: str) -> str:
+    """The target the user named, with ``.gpx`` added when no name came with it.
+
+    The save dialog's filter offers ``*.gpx``, and tkinter's fallback sets
+    that extension by default, but neither is trusted to have done it: a
+    target whose last part holds no dot at all gets ``.gpx`` here, which is
+    where that rule has its one home. An extension that was typed stays as
+    typed - ``.GPX`` and ``.gpx.txt`` are the user's choice to make.
+    """
+
+    return (path + ".gpx"
+            if not os.path.splitext(os.path.basename(path))[1] else path)
+
+
+def write_cache(path: str, code: str, lat: float, lon: float,
                 description: str) -> tuple:
-    """One saved location as a ``.gpx`` of its own, written to ``folder``.
+    """One saved location as a ``.gpx`` file of its own, written to ``path``.
+
+    ``path`` is the whole target, folder and name, because the window asks
+    with a **save** dialog the user answers: their accepted suggestion or
+    their own typing is what lands. :func:`file_name` is what that dialog
+    gets pre-filled with, and it no longer decides a name by itself here.
+    The one rule that survives the typing is the extension, see
+    :func:`_with_extension`.
 
     Shaped on the site's own individual-cache download, and only with the three
     facts a saved location actually carries: the point, the code and the
@@ -231,12 +252,12 @@ def write_cache(folder: str, code: str, lat: float, lon: float,
     decided with the feature, and the caller reports which happened.
 
     Returns ``(path, replaced)``: the file written, and whether one was already
-    there. A folder that cannot be written raises ``OSError``, which the window
+    there. A path that cannot be written raises ``OSError``, which the window
     puts on the status line like any other refusal.
     """
 
-    path = os.path.join(folder, file_name(code, description))
-    return _write(path, _document(code, lat, lon, description))
+    return _write(_with_extension(path), _document(code, lat, lon,
+                                                  description))
 
 
 def _document(code: str, lat: float, lon: float,
@@ -278,9 +299,10 @@ def _document(code: str, lat: float, lon: float,
 def _write(path: str, payload: bytes) -> tuple:
     """Write the file and say whether it replaced one.
 
-    The name comes from :func:`file_name`, so re-saving the same saved location
-    lands on the same file: an archive refreshed in place, never a folder full
-    of ``-2`` copies.
+    The name is the user's, pre-filled by :func:`file_name`: re-saving the
+    same saved location without typing over it lands on the same file, so
+    the archive is refreshed in place instead of a folder filling with
+    ``-2`` copies.
     """
 
     replaced = os.path.exists(path)

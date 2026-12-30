@@ -19,7 +19,7 @@ decision.
   (and the device rules with them), while only `libmtp-dev` / `libmtp-devel`
   add the header and the unversioned link, neither of which the app uses.
 * Dialog tools are **optional**: `kdialog` (KDE) or `zenity` (GNOME) is spawned
-  for the two file pickers, the one folder picker and the three confirmations,
+  for the two file pickers, the one save dialog and the three confirmations,
   tk's own dialog being the fallback when neither is installed. Nothing installs
   either one. Measured on the development host (KDE): **both** are present -
   `/usr/bin/kdialog`, kdialog 26.12.0, and `zenity` 4.2.2 (Arch package
@@ -28,17 +28,22 @@ decision.
   file manager's CLI cannot return a path, so it is not in the chain, and
   zenity has no start-directory option - only `--filename` - so the backup
   store is pre-opened only when `kdialog` is the tool in hand. For the
-  **folder** pick: kdialog's option is `--getexistingdirectory [startDir]`,
-  read off its own `--help` and measured to draw a dialog - `--getdir` is
-  not an option this kdialog has, and asking for it prints
-  `kdialog: Unknown option 'getdir'.` and exits 1 with nothing on screen,
-  which the app used to report as a folder pick the user never cancelled.
-  zenity has no `--directory-selection` dialog - its help lists none - but
-  `--file-selection` carries `--directory` ("Activate directory-only
-  selection"), which is the zenity route. `picker.py` checks the option
-  against the help the tool prints itself (`kdialog --help`,
-  `zenity --help-file-selection`) before choosing a tool, so a kdialog
-  without a folder option falls through to zenity instead of faking a
+  **save** dialog the `.gpx` export opens: kdialog's option is
+  `--getsavefilename [startDir] [name or mimetype filter]`, and the first
+  argument may be a **file** path, which is what pre-fills KDE's name box -
+  measured to draw a dialog (under a 2 s `timeout` it waits, exit 124).
+  zenity's route is `--file-selection --save --filename=<path>` ("Activate
+  save mode" plus "Set the filename", both from `--help-file-selection`), so
+  the folder travels inside that filename and a remembered export folder
+  works on GNOME too; that same help marks `--confirm-overwrite`
+  "DEPRECATED; does nothing", so no prompt of the tool's is relied on. The
+  folder chooser this export used to have is gone by decision, and the
+  `--getdir` the code asked for before it is not an option this kdialog
+  has: asking for it prints `kdialog: Unknown option 'getdir'.` and exits
+  1 with nothing on screen, which is the refused pick this round was
+  fixing. `picker.py` asks the tool's own help (`kdialog --help`,
+  `zenity --help-file-selection`) before it chooses a tool, so a tool
+  without the option a dialog needs is passed over instead of faking a
   cancel.
 * The Edge plugged into this machine with its USB cable, in MTP mode. If a
   KDE MTP service is holding the unit, the app says so and tells you what to

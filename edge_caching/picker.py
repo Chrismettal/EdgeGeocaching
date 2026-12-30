@@ -7,18 +7,18 @@ whichever one is installed: ``kdialog`` (KDE), ``zenity`` (GNOME), ``yad``
 (XFCE). There is no cross-desktop picker to call - ``xdg-open`` and ``gio
 open`` open things *in* desktop apps and never print a path, and .NET's
 ``OpenFileDialog`` is Windows-only - so the chain below is what "the system
-file picker" means in practice. Measured on this host: ``zenity`` 4.2.2 is
-installed, ``kdialog`` and ``yad`` are not, and the KDE file manager's own
-CLI offers only ``--select``, ``--split``, ``--new-window``, ``--admin`` and
-``--daemon``: it can show you a folder but cannot hand back what was chosen,
-which is why Dolphin is not the picker.
+file picker" means in practice. Measured on this host: ``kdialog`` 26.12.0
+(``/usr/bin/kdialog``) and ``zenity`` 4.2.2 are both installed, ``yad`` is
+not, and the KDE file manager's own CLI offers only ``--select``, ``--split``,
+``--new-window``, ``--admin`` and ``--daemon``: it can show you a folder but
+cannot hand back what was chosen, which is why Dolphin is not the picker.
 
 Cancel is never an error: a cancelled dialog reads as "nothing was picked"
 and the run stops there, with nothing sent to the device. A tool that does
 not understand the option it was handed is a different thing: it exits
 non-zero **immediately**, with its complaint on stderr and no dialog on
 screen, which would otherwise read as a cancel the user never made - see
-why :func:`pick_folder` used to report ``no folder chosen`` without asking
+why the export used to report a refused folder pick without asking
 anyone anything. So each route checks the option against the tool's own
 help first and falls through to the next tool when it is not there.
 
@@ -26,13 +26,15 @@ Picking several files at once is available on both tools - kdialog's
 ``--multiple`` with ``--separate-output``, zenity's ``--multiple`` with
 ``--separator`` (a pipe by default) - and that is the route the **Import
 List** button takes, so a pocket query, a ``.loc`` list and a single cache
-download can be chosen in one dialog. Picking **one folder** is the other
-side of it: kdialog's ``--getexistingdirectory`` prints the chosen
-directory (its own help lists that name, and ``--getdir`` is not an option
-this kdialog has), and this zenity has no ``--directory-selection`` dialog
-of its own but does have ``--file-selection --directory`` ("Activate
-directory-only selection", measured in its own help), which is what the
-per-row ``.gpx`` export opens.
+download can be chosen in one dialog. Writing **one file** is the other
+side of it, and the dialog is a **save** dialog: kdialog's
+``--getsavefilename [start] [filter]`` and zenity's ``--file-selection
+--save`` with ``--filename=`` both start from a path that carries the name
+to pre-fill, which is what the per-row ``.gpx`` export opens. A folder
+chooser was the earlier shape of that export and is gone by decision:
+the user names the file while choosing where it goes, so the suggested
+``<code> - <cache name>.gpx`` sits in the dialog ready to be accepted or
+typed over.
 """
 
 from __future__ import annotations
@@ -49,6 +51,11 @@ ZENITY = "zenity"
 #: is a pipe, so it is set here to a newline, the only separator that cannot
 #: collide with a path (see the zenity file-selection notes below).
 SEPARATOR = "\n"
+
+#: The one type this app writes out, offered as the save dialog's filter:
+#: kdialog prints such a filter as ``GPX file(*.gpx)``, which is why the
+#: label carries no parentheses of its own.
+GPX_FILETYPES = (("GPX file", "*.gpx"),)
 
 
 @lru_cache(maxsize=None)
@@ -162,32 +169,39 @@ def argv_question(title, text):
     return [ZENITY, "--question", "--title", title, "--text", text]
 
 
-def argv_getdir(title, start_dir=None):
-    """One folder, KDE's way: the chosen directory is printed, exit 0/1.
+def argv_getsavefilename(title, start_path, filetypes=GPX_FILETYPES):
+    """Write one file, KDE's way: a save dialog starting at ``start_path``.
 
-    Measured here (``kdialog`` 26.12.0 at ``/usr/bin/kdialog``): the option
-    its help lists is ``--getexistingdirectory [startDir]``, and ``--getdir``
-    is not in that help - asking for it prints ``kdialog: Unknown option
-    'getdir'.`` and exits 1 without drawing anything, which is what a
-    folder pick used to look like: the export refused immediately and said
-    no folder had been chosen, on a desktop that was never asked.
+    Measured here on ``kdialog`` 26.12.0: its help lists
+    ``--getsavefilename`` with the arguments ``[startDir] [name or mimetype
+    filter]``, and that first argument may name a file - KDE's dialog then
+    opens in that folder with that name waiting in its name box, which is
+    how this app hands over the suggested ``<code> - <cache name>.gpx``.
+    The chosen path is printed, exit 0 pick / 1 cancel.
     """
 
-    return [KDIALOG, "--title", title, "--getexistingdirectory",
-            str(start_dir or os.path.expanduser("~"))]
+    filters = " ".join(f"{label}({_patterns(pattern)})"
+                       for label, pattern in filetypes)
+    cmd = [KDIALOG, "--title", title, "--getsavefilename", str(start_path)]
+    return cmd + [filters] if filters else cmd
 
 
-def argv_directory_selection(title):
-    """One folder, GNOME's way.
+def argv_save_as(title, start_path):
+    """Write one file, GNOME's way: save mode with the name set.
 
-    Measured on this host's zenity 4.2.2: there is **no** ``--directory-
-    selection`` dialog in its help, and ``--file-selection`` carries
-    ``--directory``, "Activate directory-only selection" - that is the folder
-    pick. Like the file pickers it has no start-directory option, prints the
-    chosen path, and exits 0 pick / 1 cancel / 5 timeout.
+    Measured off this host's zenity 4.2.2 ``--help-file-selection``:
+    ``--save`` is "Activate save mode" and ``--filename=FILENAME`` is
+    "Set the filename" - together they are the pre-filled save dialog.
+    Like the file pickers it has no start-directory option, so the folder
+    travels inside that path; the chosen path is printed, exit 0 pick /
+    1 cancel / 5 timeout. ``--confirm-overwrite`` sits in that same help
+    as "DEPRECATED; does nothing", so no prompt of the tool's is relied
+    on: this app replaces an existing file of that name by decision and
+    says so on the status line.
     """
 
-    return [ZENITY, "--file-selection", "--directory", "--title", title]
+    return [ZENITY, "--file-selection", "--save", "--title", title,
+            f"--filename={start_path}"]
 
 
 def open_file(title, filetypes, start_dir=None):
@@ -242,41 +256,48 @@ def open_files(title, filetypes, start_dir=None):
             if line.strip()] if done.returncode == 0 else []
 
 
-def pick_folder(title, start_dir=None):
-    """Ask for one folder: the path chosen, or "" when cancelled.
+def save_as(title, suggested, start_dir=None):
+    """Ask where to write one file: the path chosen, or "" when cancelled.
 
-    Used by the per-row ``.gpx`` export, which is decided to ask where to write
-    every time rather than keep a fixed store. kdialog starts the dialog in
-    ``start_dir`` (home when the caller names none); zenity has no start
-    directory, so on GNOME the dialog opens wherever zenity itself lands - the
-    same asymmetry the backup picker has, see the note in
-    :func:`argv_file_selection`. A trailing slash is cut: the folder is joined
-    onto a file name by the caller, and the status line shows it.
+    Used by the per-row ``.gpx`` export. The dialog is a **save** dialog
+    with the name already in it: the caller passes the name this app would
+    use - ``<code> - <cache name>.gpx`` - and the dialog starts in
+    ``start_dir`` - home when the caller names none, and home when that
+    folder is not there, which covers a remembered folder
+    (:attr:`Controller.last_export_dir`) someone deleted in the
+    meantime - so accepting the suggestion costs one click and typing
+    over it stays free. A folder chooser was the earlier shape of this
+    export and is gone by decision: naming the file belongs with
+    choosing where it goes. The path comes back as the tool printed it,
+    stripped; a missing ``.gpx`` is added by the writer, so that rule
+    has one home (see :func:`edge_caching.gpx.write_cache`).
 
     Which tool can draw this dialog is asked, not assumed - see
-    :func:`_pick_tool`: kdialog's folder option is
-    ``--getexistingdirectory`` on this host, and where a kdialog has no
-    folder option at all the route falls through to zenity instead of exiting
-    1 and reading as a cancel the user never made.
+    :func:`_pick_tool`: kdialog's save option is ``--getsavefilename`` on
+    this host and zenity's is ``--save``, and a tool without that option
+    is passed over instead of exiting 1 and reading as a cancel the user
+    never made.
     """
 
-    tool = _pick_tool("getexistingdirectory", "directory")
+    start = str(start_dir) if start_dir and os.path.isdir(start_dir) else ""
+    suggested = os.path.join(start or os.path.expanduser("~"),
+                             os.path.basename(suggested))
+    tool = _pick_tool("getsavefilename", "save")
     if tool == KDIALOG:
-        cmd = argv_getdir(title, start_dir)
+        cmd = argv_getsavefilename(title, suggested)
     elif tool == ZENITY:
-        cmd = argv_directory_selection(title)
+        cmd = argv_save_as(title, suggested)
     else:
         from tkinter import filedialog
-        path = filedialog.askdirectory(title=title,
-                                       initialdir=str(start_dir) if start_dir
-                                       else None)
-        return path.rstrip("/") if path else ""
+        path = filedialog.asksaveasfilename(
+            title=title,
+            initialdir=start or None,
+            initialfile=os.path.basename(suggested),
+            defaultextension=".gpx")
+        return path.strip() if path else ""
     done = subprocess.run(cmd, capture_output=True, text=True,
                           errors="surrogateescape")
-    path = done.stdout.strip() if done.returncode == 0 else ""
-    if not path:
-        return ""
-    return path.rstrip("/") or "/"
+    return done.stdout.strip() if done.returncode == 0 else ""
 
 
 def ask_yes_no(title, text):

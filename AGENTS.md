@@ -376,28 +376,31 @@ this repository and do not copy its contents into files that are intended to be 
   (6 such records here), because every GPX reader trims element text, and a
   device row whose Name is not a GC code exports fine but re-imports as a
   point this app refuses to make a row from, since it never guesses a code.
-- Right-click route, measured the round after the export was reported broken
-  ("there's no right lick menu"): on this Tk (8.6, Python 3.14) **`tk_popup`
-  is a method of `Menu` and of no widget** - the shipped `self.tree.tk_popup(...)`
-  raised `AttributeError`, which Tk prints only to a terminal, so no menu
-  appeared and the window said nothing. The route is now `App.row_menu.post(event.x_root, event.y_root)`
-  - IDLE's coordinates, measured here to be **screen** coordinates: with the
-  window at +300+200, `post(50,50)` puts the menu at screen 50,50, `winfo_containing(50,50)`
-  reads `.!menu` and (350,250) reads the treeview - and this app reads the
-  **pick itself** in `App.on_right_release`, because a bare `post` puts the
-  menu on screen without Tk's popup machinery ever handing the choice back:
-  `<ButtonRelease-3>` is bound on the tree **and** the menu (over a posted
-  menu the menu is the window under the cursor), the menu holds one entry so
-  a release on it is the pick, a release back on the tree counts only over
-  the row the menu was posted for, and anything else reports `menu closed:
-  nothing saved`. `self.picked` is cleared the moment `save_gpx` acts, so
-  Tk's own invocation of the entry cannot double-write a file, and
-  `Controller.gpx_missing` is asked **before** the folder dialog, so the
-  greyed item's refusal cannot cost a dialog on the user's desktop. Verified
-  headlessly under Xvfb by generating `<Button-3>`/`<ButtonRelease-3>` on
-  both widgets: the row route saves, the menu route reports
-  `replaced a file that was already there`, a dismissal writes nothing, and
-  a list-only row refuses without asking.
+- Right-click route, measured over two rounds after the export was reported
+  broken ("there's no right lick menu", then "shows now, but disappears on
+  right mouse button release. Unclickable"). Two Tk facts, both measured on
+  this host (8.6): **`tk_popup` is a method of `Menu` and of no widget** - the
+  shipped `self.tree.tk_popup(...)` raised `AttributeError`, which Tk prints
+  only to a terminal, so no menu appeared at all; and a menu posted **outside**
+  Tk's popup route is unposted by the first button release that lands on it
+  (`/usr/lib/tk8.6/menu.tcl`: `bind Menu <ButtonRelease> {tk::MenuInvoke %W 1}`,
+  whose last branch unposts whenever `Priv(popup)` is empty), so posting on
+  the *press* left a menu that lived only while the button was held. The route
+  now is: `<ButtonRelease-3>` on the tree → `App.on_right_release`, which
+  posts `row_menu.post(event.x_root, event.y_root)` and **leaves it up** - the
+  point Windows and KDE show a context menu at - and the pick is the next
+  left/middle click **on the menu** (`App.on_menu_release`, bound on the menu
+  widget), a route Tk's own `invoke active` may also take once the pointer
+  has moved over the menu (its `<Enter>`/`<Motion>` bindings set `Priv(window)`
+  and activate the entry); both end in `App.save_gpx`, which clears
+  `self.picked` the moment it acts, so a row cannot be saved twice. A left
+  click anywhere else while the menu is up is refused by `App.on_click` -
+  it closes the menu and changes no Keep box - and `<Escape>` runs
+  `App.close_menu`. `post` takes **screen** points: window at +300+200,
+  `post(50,50)` puts the menu at screen 50,50, and `winfo_containing(50,50)`
+  reads `.!menu` while (350,250) reads the treeview. `Controller.gpx_missing`
+  is asked **before** the folder dialog, so the greyed item's refusal cannot
+  cost a dialog on the user's desktop.
 - The user runs the **installed** copy, not the checkout: `~/.local/bin/edge-caching`
   loads `edge_caching` from `~/.local/lib/python3.14/site-packages/`, which is
   a plain copy - measured this round, when the shipped menu bug was still

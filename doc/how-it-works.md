@@ -106,7 +106,8 @@ the column widths are measured against their content on every redraw.
 ## Saving one saved location back out as a `.gpx`
 
 A row of the table can be written **out** as a file of its own: right-click the
-row, the desktop's own tool asks for a folder, and one file appears in it. This
+row, and the menu that stays on screen offers that one file; clicking its item
+makes the desktop's own tool ask for a folder, and one file appears in it. This
 is the only export the window has, and it is deliberately one row at a time:
 a whole folder of files made by a single click nobody looked at is exactly
 what the Keep box exists to prevent, so there is no "export the table" button
@@ -121,6 +122,14 @@ Coordinates are written with the six decimals every `.gpx` this app reads
 carries, which is the site's own rounding: ~2 cm, and the reason coordinates
 carry no identity here anyway (see [fit-format.md](fit-format.md)).
 
+* **The menu stays up** until a click on its one item takes it: right-click
+  posts it, a click on the item picks it, a click anywhere else in the window
+  closes it and saves nothing, and **Escape** closes it too. It appears when
+  the right button comes *up*, not while it is held, and it is not tied to
+  the held button at all: a Tk menu posted outside Tk's own popup route is
+  unposted by the first button release that lands on it (`menu.tcl` binds
+  `<ButtonRelease>` on every menu), which is what made an earlier version of
+  this show a menu that vanished the moment the click finished.
 * **The file name is `<code> - <cache name>.gpx`** - the code first, because
   it is the identity and two files can never collide, and the cache name after
   it, because a folder of bare codes is unreadable. Umlauts and spaces survive;

@@ -42,8 +42,9 @@ Why the shape is this way (measured facts and decisions, see ``AGENTS.md``):
   nothing the window says needs scrolling. Why the write takes the route it
   does lives in ``doc/how-it-works.md``, not in the window.
 * A saved location can also be written **out** to a ``.gpx`` of its own, one
-  row at a time: right-clicking a row opens a menu over it, the desktop's own
-  tool picks the folder, and the file carries the code, the point and the
+  row at a time: right-clicking a row posts a menu that stays on screen until
+  its one item is clicked, the desktop's own tool picks the folder, and the
+  file carries the code, the point and the
   Comments text the unit holds - nothing a list would have rewritten, and
   nothing the unit does not know. Decided with the feature: individual files
   only, so no click can quietly produce a folder of them.
@@ -60,8 +61,9 @@ Why the shape is this way (measured facts and decisions, see ``AGENTS.md``):
   several files in one dialog, because one session may plan a pocket-query
   ``.gpx``, a ``.loc`` list and a single cache download together. Cancel
   is reported on the status line, never as an error.
-* A row can also be written **out**: right-click opens a menu over it, whose
-  one item asks for a folder and saves that saved location as a single-cache
+* A row can also be written **out**: right-click opens a menu over it that
+  stays on screen until its one item is clicked, and that item asks for a
+  folder and saves that saved location as a single-cache
   ``.gpx`` of its own - the code, the point and the Comments text the unit
   holds, nothing invented. One row per run by decision, no **Export** button,
   and no device session: the table's data is what is written.
@@ -368,7 +370,7 @@ class Controller:
         if rows:
             # where the one route out of the window is, since the status line
             # is the only place the window can say it
-            line += " | right-click a row to save it as a .gpx"
+            line += " | right-click a row, then click the item to save it"
         return line
 
     def inbox_holds_saved_locations(self):
@@ -619,21 +621,30 @@ class App:
         # decided individual-only: no button, so nothing is greyed out, no
         # count is promised, and the action cannot be pressed by accident
         # while a folder of files is being made by hand. Left click stays the
-        # Keep box, right click opens this. The menu is posted under the
-        # cursor and this app reads the pick from the button release:
-        # ``tk_popup`` is not the route on this Tk, and why is written out
-        # in :meth:`on_right_click`.
+        # Keep box, right click opens this - and the menu **stays on screen**
+        # until a click on its one item takes it, the way every other menu on
+        # the desktop behaves. Why ``tk_popup`` is not the route on this Tk,
+        # and why the menu is posted on the right button's *release* rather
+        # than its press, is written out in :meth:`on_right_release`.
         self.picked = None
-        self.posted = False     # the menu is on screen, waiting for its pick
+        self.posted = False     # our menu is on screen, waiting for a click
         self.row_menu = tk.Menu(root, tearoff=0)
         self.row_menu.add_command(label="Save this row as .gpx",
                                   command=self.save_gpx)
-        self.tree.bind("<Button-3>", self.on_right_click)
-        # the button release is read here, not left to Tk: over a posted menu
-        # the release lands on the **menu**, not the tree, so both widgets
-        # carry the same handler and whichever arrives first takes the pick
-        for widget in (self.tree, self.row_menu):
-            widget.bind("<ButtonRelease-3>", self.on_right_release)
+        # the menu appears when the right button comes up, and the pick is the
+        # next left click: on the menu itself (this app's handler, because
+        # Tk's own menu bindings act only on an entry Tk has activated, which
+        # needs the pointer to move over the menu first), or anywhere else
+        # on the window, which closes the menu instead of touching a box
+        self.tree.bind("<ButtonRelease-3>", self.on_right_release)
+        self.row_menu.bind("<ButtonRelease-1>", self.on_menu_release)
+        self.row_menu.bind("<ButtonRelease-2>", self.on_menu_release)
+        self.row_menu.bind("<Escape>", self.close_menu)
+        # **Escape** closes the menu wherever the keyboard focus is: measured
+        # that an ``<Escape>`` on the menu closes it, and Tk propagates an
+        # unhandled key event up to the root window, so the root carries the
+        # same handler for the case where the menu does not hold the focus
+        self.root.bind("<Escape>", self.close_menu)
 
         # --- the buttons: read the unit first, then the lists -------------
         # Import, Apply and Restore start greyed out: the window itself enforces
@@ -752,6 +763,13 @@ class App:
         built ``selectmode="none"`` - see the note where the tree is created.
         """
 
+        if self.posted and self.row_menu.winfo_viewable():
+            # a menu is on screen, so a click anywhere else on the window
+            # belongs to that menu, not to a row: it closes the menu and
+            # changes no box, which is the safe direction for both
+            self.close_menu()
+            self.report("menu closed: nothing saved")
+            return
         row_id = self.tree.identify_row(event.y)
         if not row_id or self.tree.identify_column(event.x) != "#1":
             return
@@ -761,64 +779,77 @@ class App:
         # the toggle line already carries the counts, so it needs no suffix
         self.report(line)
 
-    def on_right_click(self, event):
-        """Right click over a row: the menu that saves that one row.
+    def on_right_release(self, event):
+        """The right button came up over a row: post the menu, leave it up.
 
-        The row is remembered, not selected: the tree was built
-        ``selectmode="none"`` so a click never paints a row (see where the tree
-        is made), and this action must not change what the table means anyway.
-        The item goes grey over a row that only a loaded list names, so the
-        folder dialog never opens for a row there is nothing to save.
+        Two measurements on this Tk (8.6) decide the shape here:
+
+        * ``tk_popup`` is a method of ``Menu`` and of no widget, so the
+          widget route this replaces raised ``AttributeError`` - which Tk
+          writes to a terminal only - and no menu appeared at all;
+        * posting on the **press** made the menu live only while the button
+          was held down: Tk's own menu bindings (`menu.tcl`:
+          ``bind Menu <ButtonRelease> {tk::MenuInvoke %W 1}``) unpost a menu
+          that was posted outside Tk's popup route as soon as any button
+          comes up over it, so the menu vanished at the release and could
+          not be clicked, which is what was reported back.
+
+        So the menu is posted where Windows and KDE show one - on the
+        release - and then stays until something closes it. ``post`` takes
+        **screen** coordinates: measured with the window at +300+200,
+        ``post(50,50)`` puts the menu at screen 50,50, and
+        ``winfo_containing(50,50)`` reads that menu while (350,250) reads
+        the treeview, which is the point an event's ``x_root``/``y_root``
+        carry. The row is remembered rather than selected: the tree was
+        built ``selectmode="none"`` so no click paints a row, and this
+        action must not change what the table means.
         """
 
         row_id = self.tree.identify_row(event.y)
+        self.close_menu()
         if not row_id:
+            # a right click over the empty space below the rows, or over a
+            # scrollbar: there is no row to offer a menu for, and the line
+            # says so instead of the window looking dead
+            self.report("no saved location under the click")
             return
         self.picked = int(row_id[1:])
         self.row_menu.entryconfig(
             0, state="normal" if self.c.table.rows[self.picked].device
             else "disabled")
-        # measured on this Tk (8.6): ``tk_popup`` is a method of ``Menu`` and
-        # of nothing else, so the widget route this replaces raised
-        # ``AttributeError`` - which Tk prints only to a terminal - and no
-        # menu ever appeared, which is the missing right-click menu. ``post``
-        # is the primitive that does exist, taking the same **screen** point
-        # an event's ``x_root``/``y_root`` carry (the route IDLE uses), and
-        # the pick is read by :meth:`on_right_release` instead: this Tk posts
-        # the menu for a popup but never hands the choice back to this app,
-        # so remembering that a menu is on screen is what tells a chosen row
-        # from a dismissed one.
         self.row_menu.post(event.x_root, event.y_root)
         self.posted = True
 
-    def on_right_release(self, event):
-        """The button came up: the entry it was over is the pick, or none is.
+    def on_menu_release(self, event):
+        """A left or middle click on the menu that is up: that is the pick.
 
-        The release cannot be watched on the tree alone: while the menu is
-        on screen it is the window under the cursor, so its own binding is
-        what fires. That menu has exactly one entry, so a release on it is
-        the pick wherever in the menu it fell; a release back on the tree
-        counts only over the row the menu was posted for, and anything else
-        - a click dragged off the table, a button let go over empty space -
-        closes the menu and writes nothing. ``self.picked`` is cleared by
-        :meth:`save_gpx` the moment it acts, so the route Tk may itself run
-        for a posted menu cannot save the same row twice.
+        The menu holds exactly one entry, so where in it the button came up
+        does not matter, and a click that lands outside it never reaches
+        this handler at all - it goes to the widget under the cursor, and
+        :meth:`on_click` closes the menu there. Tk's own menu bindings may
+        invoke the entry too, once Tk has activated it (which happens when
+        the pointer moves over the posted menu), and both routes end in
+        :meth:`save_gpx`, which clears ``self.picked`` the moment it acts,
+        so one row can never be saved twice.
         """
 
-        if not self.posted:
+        if not (self.posted and self.row_menu.winfo_viewable()):
             return
         self.posted = False
         self.row_menu.unpost()
-        over_row = ""
-        if event.widget is self.tree:
-            over_row = self.tree.identify_row(event.y)
-        chosen = (over_row and self.picked is not None
-                  and int(over_row[1:]) == self.picked)
-        if event.widget is not self.row_menu and not chosen:
-            self.picked = None
-            self.report("menu closed: nothing saved")
-            return
         self.save_gpx()
+
+    def close_menu(self, event=None):
+        """Take the menu off the screen and forget the row it was posted for.
+
+        Also the **Escape** handler: Tk unposts the menu itself there, so
+        all this has to do is drop the two pieces of state that say a pick
+        is waiting, and unposting twice costs nothing.
+        """
+
+        self.posted = False
+        self.picked = None
+        self.row_menu.unpost()
 
     def save_gpx(self):
         """**Save this row as .gpx**: the folder is asked for, one file written.
